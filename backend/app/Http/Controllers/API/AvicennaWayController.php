@@ -117,12 +117,23 @@ class AvicennaWayController extends Controller
             $defaults = $this->defaults($category);
             $sources = $allSheets->get($category, collect());
             $source = $sources->first();
-            $columns = $source?->columns ?: $defaults['columns'];
+            $sourceColumns = null;
+            if ($source instanceof AvicennaWaySheet) {
+                $sourceColumns = $source->columns;
+            }
+            $columns = is_array($sourceColumns) && $sourceColumns !== []
+                ? $sourceColumns
+                : $defaults['columns'];
             $uniqueRows = [];
             $seenRows = [];
 
             foreach ($sources as $sourceSheet) {
-                foreach (is_array($sourceSheet->rows) ? $sourceSheet->rows : [] as $row) {
+                if (!$sourceSheet instanceof AvicennaWaySheet) {
+                    continue;
+                }
+
+                $sheetRows = is_array($sourceSheet->rows) ? $sourceSheet->rows : [];
+                foreach ($sheetRows as $row) {
                     if (!is_array($row)) continue;
                     $normalizedRow = array_values($row);
                     if (!collect($normalizedRow)->contains(fn ($cell) => trim((string) $cell) !== '')) continue;
@@ -230,15 +241,15 @@ class AvicennaWayController extends Controller
                 if ($personName === '') continue;
 
                 $person = $userByName->get($this->normalizePersonName($personName));
-                $personId = $person?->id ?: 'external:' . $this->normalizePersonName($personName);
+                $personId = optional($person)->id ?: 'external:' . $this->normalizePersonName($personName);
                 if (!isset($people[$personId])) {
                     $people[$personId] = [
                         'id' => $personId,
-                        'name' => $person?->name ?: $personName,
-                        'role' => ['id' => $person?->role?->id, 'name' => $person?->role?->name ?: 'Belum dipetakan'],
-                        'department' => ['id' => $person?->department?->id, 'name' => $person?->department?->name],
+                        'name' => optional($person)->name ?: $personName,
+                        'role' => ['id' => optional(optional($person)->role)->id, 'name' => optional(optional($person)->role)->name ?: 'Belum dipetakan'],
+                        'department' => ['id' => optional(optional($person)->department)->id, 'name' => optional(optional($person)->department)->name],
                         'categories' => collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
-                            $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => []],
+                        $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => [], 'logs' => []],
                         ])->all(),
                     ];
                 }
@@ -253,6 +264,12 @@ class AvicennaWayController extends Controller
                 if ($hasAnalysis) $entry['analyzed']++;
                 $date = trim((string) ($row[$dateIndex] ?? ''));
                 $normalizedDate = $this->normalizeDateKey($date);
+                $behaviorIndex = array_search('Perilaku yang sudah dilakukan (Kemarin)', $columns, true);
+                $entry['logs'][] = [
+                    'date' => $normalizedDate ?: $date,
+                    'behavior' => $behaviorIndex === false ? '' : trim((string) ($row[$behaviorIndex] ?? '')),
+                    'favorite' => $isFavorite,
+                ];
                 if ($normalizedDate !== null && (!$entry['latest_date'] || $normalizedDate > $entry['latest_date'])) $entry['latest_date'] = $normalizedDate;
                 if ($normalizedDate !== null && !in_array($normalizedDate, $entry['dates'], true)) $entry['dates'][] = $normalizedDate;
                 unset($entry);
@@ -265,10 +282,10 @@ class AvicennaWayController extends Controller
             $people[$person->id] = [
                 'id' => $person->id,
                 'name' => $person->name,
-                'role' => ['id' => $person->role?->id, 'name' => $person->role?->name ?: 'Belum dipetakan'],
-                'department' => ['id' => $person->department?->id, 'name' => $person->department?->name],
+                'role' => ['id' => optional($person->role)->id, 'name' => optional($person->role)->name ?: 'Belum dipetakan'],
+                'department' => ['id' => optional($person->department)->id, 'name' => optional($person->department)->name],
                 'categories' => collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
-                    $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => []],
+                    $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => [], 'logs' => []],
                 ])->all(),
             ];
         }

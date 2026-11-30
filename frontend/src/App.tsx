@@ -27,7 +27,7 @@ function App() {
       <Routes>
         <Route element={<ClientLayout />}>
           <Route path="/" element={<Navigate to="/kpi" replace />} />
-          <Route path="/dashboard" element={<Navigate to="/penilaian?tab=executive" replace />} />
+          <Route path="/dashboard" element={<Navigate to="/penilaian?view=department" replace />} />
           <Route path="/workload" element={<Navigate to="/penilaian?tab=workload" replace />} />
           <Route
             path="/jobs"

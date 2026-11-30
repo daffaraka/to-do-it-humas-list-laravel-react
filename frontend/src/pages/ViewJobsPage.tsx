@@ -35,8 +35,11 @@ export default function ViewJobsPage() {
         : typeof card.pic === "string"
           ? card.pic
           : "";
-    const picMatch = picName.toLowerCase().includes(searchQuery.toLowerCase());
-    return titleMatch || picMatch;
+    const collaboratorNames = Array.isArray(card.collaborators)
+      ? card.collaborators.map((collaborator: any) => typeof collaborator === "object" ? collaborator?.name : collaborator).filter(Boolean)
+      : [];
+    const peopleMatch = [picName, ...collaboratorNames].some((name) => String(name).toLowerCase().includes(searchQuery.toLowerCase()));
+    return titleMatch || peopleMatch;
   });
 
   // Group cards by PIC Name (Initialize with all users)
@@ -46,14 +49,29 @@ export default function ViewJobsPage() {
     groupedCards[user.name] = { userObj: user, cards: [] };
   });
 
+  const addCardToGroup = (name: string, userObj: any, card: any) => {
+    if (!groupedCards[name]) {
+      groupedCards[name] = { userObj, cards: [] };
+    }
+    if (!groupedCards[name].cards.some((existingCard: any) => existingCard.id === card.id)) {
+      groupedCards[name].cards.push(card);
+    }
+  };
+
   filteredCards.forEach((card: any) => {
     const picObj = typeof card.pic === "object" && card.pic !== null ? (card.pic as any) : null;
     const picName = picObj ? picObj.name : typeof card.pic === "string" ? card.pic : "Belum Ditugaskan";
+    addCardToGroup(picName, picObj, card);
 
-    if (!groupedCards[picName]) {
-      groupedCards[picName] = { userObj: picObj, cards: [] };
+    // Collaborator juga memiliki task ini dalam workload personalnya.
+    // Simpan satu kali per orang agar tidak menggandakan hitungan pada user yang sama.
+    if (Array.isArray(card.collaborators)) {
+      card.collaborators.forEach((collaborator: any) => {
+        const collaboratorName = typeof collaborator === "object" ? collaborator?.name : collaborator;
+        if (!collaboratorName || collaboratorName === picName) return;
+        addCardToGroup(collaboratorName, typeof collaborator === "object" ? collaborator : null, card);
+      });
     }
-    groupedCards[picName].cards.push(card);
   });
 
   const filteredGroups = Object.entries(groupedCards).filter(([picName, group]) => {

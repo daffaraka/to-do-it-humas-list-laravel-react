@@ -89,7 +89,7 @@ export function Header() {
         {/* Main Tabs (Tasks / Master Data / KPI / Jobs) */}
         <div className="hidden md:flex relative z-30 flex-1 mx-2 lg:mx-4 gap-1.5 xl:gap-2 overflow-visible items-center justify-center">
           <Link
-            to="/penilaian"
+            to="/penilaian?view=department"
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/penilaian" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
             title="Dashboard Penilaian"
           >
@@ -265,7 +265,7 @@ export function Header() {
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-borderBase bg-bgSecondary/95 backdrop-blur-md px-4 py-3 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
           <Link
-            to="/penilaian"
+            to="/penilaian?view=department"
             onClick={() => setIsMobileMenuOpen(false)}
             className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${pathname === "/penilaian" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
           >
