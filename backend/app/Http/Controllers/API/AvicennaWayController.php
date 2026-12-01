@@ -9,6 +9,7 @@ use App\Support\DepartmentVisibility;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -105,6 +106,73 @@ class AvicennaWayController extends Controller
         return array_map(static fn (array $item): array => $item['row'], $indexed);
     }
 
+    private function normalizeRowCells(array $row): array
+    {
+        return array_map(
+            static fn (mixed $cell): string => $cell === null ? '' : (string) $cell,
+            array_values($row),
+        );
+    }
+
+    private function isRowEmpty(array $row): bool
+    {
+        foreach ($row as $cell) {
+            if (trim((string) $cell) !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Deduplicate collaborative sheet rows within a single category.
+     *
+     * @return array{columns: array<int, string>, rows: array<int, array<int, string>>}
+     */
+    private function deduplicateCategorySheets(Collection $sources, array $defaultColumns): array
+    {
+        $source = $sources->first();
+        $sourceColumns = $source instanceof AvicennaWaySheet ? $source->columns : null;
+        $columns = is_array($sourceColumns) && $sourceColumns !== []
+            ? $sourceColumns
+            : $defaultColumns;
+
+        $uniqueRows = [];
+        $seenRows = [];
+
+        foreach ($sources as $sourceSheet) {
+            if (!$sourceSheet instanceof AvicennaWaySheet) {
+                continue;
+            }
+
+            $sheetRows = is_array($sourceSheet->rows) ? $sourceSheet->rows : [];
+            foreach ($sheetRows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+
+                $normalizedRow = $this->normalizeRowCells($row);
+                if ($this->isRowEmpty($normalizedRow)) {
+                    continue;
+                }
+
+                $rowKey = json_encode($normalizedRow);
+                if (isset($seenRows[$rowKey])) {
+                    continue;
+                }
+
+                $seenRows[$rowKey] = true;
+                $uniqueRows[] = $normalizedRow;
+            }
+        }
+
+        return [
+            'columns' => $columns,
+            'rows' => $uniqueRows,
+        ];
+    }
+
     public function index(Request $request)
     {
         $userId = $request->user()->id;
@@ -117,35 +185,12 @@ class AvicennaWayController extends Controller
             $defaults = $this->defaults($category);
             $sources = $allSheets->get($category, collect());
             $source = $sources->first();
-            $sourceColumns = null;
+
+            $deduplicated = $this->deduplicateCategorySheets($sources, $defaults['columns']);
+            $columns = $deduplicated['columns'];
+            $rows = $this->sortRowsByDateDescending($columns, $deduplicated['rows'] ?: $defaults['rows']);
+
             if ($source instanceof AvicennaWaySheet) {
-                $sourceColumns = $source->columns;
-            }
-            $columns = is_array($sourceColumns) && $sourceColumns !== []
-                ? $sourceColumns
-                : $defaults['columns'];
-            $uniqueRows = [];
-            $seenRows = [];
-
-            foreach ($sources as $sourceSheet) {
-                if (!$sourceSheet instanceof AvicennaWaySheet) {
-                    continue;
-                }
-
-                $sheetRows = is_array($sourceSheet->rows) ? $sourceSheet->rows : [];
-                foreach ($sheetRows as $row) {
-                    if (!is_array($row)) continue;
-                    $normalizedRow = array_values($row);
-                    if (!collect($normalizedRow)->contains(fn ($cell) => trim((string) $cell) !== '')) continue;
-                    $rowKey = json_encode($normalizedRow);
-                    if (isset($seenRows[$rowKey])) continue;
-                    $seenRows[$rowKey] = true;
-                    $uniqueRows[] = $normalizedRow;
-                }
-            }
-
-            $rows = $this->sortRowsByDateDescending($columns, $uniqueRows ?: $defaults['rows']);
-            if ($source) {
                 $source->setAttribute('columns', $columns);
                 $source->setAttribute('rows', $rows);
                 return $source;
@@ -174,7 +219,29 @@ class AvicennaWayController extends Controller
 
         $defaults = $this->defaults($category);
         $columns = $validated['columns'] ?? $defaults['columns'];
-        $rows = $this->sortRowsByDateDescending($columns, $validated['rows'] ?? $defaults['rows']);
+        $cleanedRows = [];
+        $seenRows = [];
+
+        foreach ($validated['rows'] ?? $defaults['rows'] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $normalizedRow = $this->normalizeRowCells($row);
+            if ($this->isRowEmpty($normalizedRow)) {
+                continue;
+            }
+
+            $rowKey = json_encode($normalizedRow);
+            if (isset($seenRows[$rowKey])) {
+                continue;
+            }
+
+            $seenRows[$rowKey] = true;
+            $cleanedRows[] = $normalizedRow;
+        }
+
+        $rows = $this->sortRowsByDateDescending($columns, $cleanedRows ?: $defaults['rows']);
 
         // Keep the workbook collaborative. All accounts read the combined
         // category data, so synchronize the saved snapshot to every existing
@@ -210,10 +277,145 @@ class AvicennaWayController extends Controller
         )->orderBy('name')->get();
 
         $userByName = $visibleUsers->keyBy(fn (User $user) => $this->normalizePersonName($user->name));
-        $sheets = AvicennaWaySheet::query()
+        $sheetsByCategory = AvicennaWaySheet::query()
             ->whereIn('user_id', $visibleUsers->pluck('id'))
-            ->get();
+            ->get()
+            ->groupBy('category');
 
+        $people = [];
+        foreach (self::CATEGORIES as $category) {
+            $sources = $sheetsByCategory->get($category, collect());
+            if ($sources->isEmpty()) {
+                continue;
+            }
+
+            $deduplicated = $this->deduplicateCategorySheets($sources, $this->defaults($category)['columns']);
+            $this->accumulateCategoryRows($people, $category, $deduplicated['columns'], $deduplicated['rows'], $userByName);
+        }
+
+        // Include team members from the role directory even when they have no entries yet.
+        foreach ($visibleUsers as $person) {
+            if (!isset($people[$person->id])) {
+                $people[$person->id] = $this->createEmptyPersonRecord($person->id, $person->name, $person);
+            }
+        }
+
+        $categoryTotals = $this->buildCategoryTotals($people);
+        $this->populateMissingDates($people, $categoryTotals);
+        $roleGroups = $this->buildRoleGroups($people);
+
+        return response()->json([
+            'categories' => self::CATEGORIES,
+            'category_totals' => $categoryTotals,
+            'roles' => $roleGroups,
+        ]);
+    }
+
+    private function accumulateCategoryRows(
+        array &$people,
+        string $category,
+        array $columns,
+        array $rows,
+        Collection $userByName,
+    ): void {
+        $indices = $this->resolveColumnIndices($columns);
+
+        foreach ($rows as $row) {
+            $personName = trim((string) ($row[$indices['name']] ?? ''));
+            if ($personName === '') {
+                continue;
+            }
+
+            $behavior = $indices['behavior'] === false
+                ? ''
+                : trim((string) ($row[$indices['behavior']] ?? ''));
+            if ($behavior === '') {
+                continue;
+            }
+
+            $person = $userByName->get($this->normalizePersonName($personName));
+            $personId = optional($person)->id ?: 'external:' . $this->normalizePersonName($personName);
+            if (!isset($people[$personId])) {
+                $people[$personId] = $this->createEmptyPersonRecord(
+                    $personId,
+                    optional($person)->name ?: $personName,
+                    $person,
+                );
+            }
+
+            $entry = &$people[$personId]['categories'][$category];
+            $entry['entries']++;
+
+            $isFavorite = $indices['favorite'] !== false && (string) ($row[$indices['favorite']] ?? '') === '1';
+            $hasAnalysis = $indices['ai'] !== false && trim((string) ($row[$indices['ai']] ?? '')) !== '';
+            if ($isFavorite) {
+                $entry['favorite_points']++;
+            }
+            if ($hasAnalysis) {
+                $entry['analyzed']++;
+            }
+
+            $date = trim((string) ($row[$indices['date']] ?? ''));
+            $normalizedDate = $this->normalizeDateKey($date);
+            $entry['logs'][] = [
+                'date' => $normalizedDate ?: $date,
+                'behavior' => $behavior,
+                'favorite' => $isFavorite,
+            ];
+
+            if ($normalizedDate !== null && (!$entry['latest_date'] || $normalizedDate > $entry['latest_date'])) {
+                $entry['latest_date'] = $normalizedDate;
+            }
+            if ($normalizedDate !== null && !in_array($normalizedDate, $entry['dates'], true)) {
+                $entry['dates'][] = $normalizedDate;
+            }
+            unset($entry);
+        }
+    }
+
+    private function resolveColumnIndices(array $columns): array
+    {
+        $nameIndex = array_search('Nama', $columns, true);
+        $dateIndex = array_search('Tanggal', $columns, true);
+
+        return [
+            'name' => $nameIndex === false ? 0 : $nameIndex,
+            'date' => $dateIndex === false ? 1 : $dateIndex,
+            'behavior' => array_search('Perilaku yang sudah dilakukan (Kemarin)', $columns, true),
+            'favorite' => array_search('Perilaku Favorit (Beri simbol bintang pada salah satu nama)', $columns, true),
+            'ai' => array_search('AI Avicenna Way', $columns, true),
+        ];
+    }
+
+    private function createEmptyPersonRecord(string $id, string $name, ?User $person): array
+    {
+        return [
+            'id' => $id,
+            'name' => $name,
+            'role' => [
+                'id' => optional(optional($person)->role)->id,
+                'name' => optional(optional($person)->role)->name ?: 'Belum dipetakan',
+            ],
+            'department' => [
+                'id' => optional(optional($person)->department)->id,
+                'name' => optional(optional($person)->department)->name,
+            ],
+            'categories' => collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
+                $category => [
+                    'entries' => 0,
+                    'favorite_points' => 0,
+                    'analyzed' => 0,
+                    'latest_date' => null,
+                    'dates' => [],
+                    'missing_dates' => [],
+                    'logs' => [],
+                ],
+            ])->all(),
+        ];
+    }
+
+    private function buildCategoryTotals(array $people): array
+    {
         $categoryTotals = collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
             $category => [
                 'entries' => 0,
@@ -223,72 +425,6 @@ class AvicennaWayController extends Controller
                 'dates' => [],
             ],
         ])->all();
-        $people = [];
-
-        foreach ($sheets as $sheet) {
-            $columns = is_array($sheet->columns) ? $sheet->columns : [];
-            $rows = is_array($sheet->rows) ? $sheet->rows : [];
-            $nameIndex = array_search('Nama', $columns, true);
-            $dateIndex = array_search('Tanggal', $columns, true);
-            $favoriteIndex = array_search('Perilaku Favorit (Beri simbol bintang pada salah satu nama)', $columns, true);
-            $aiIndex = array_search('AI Avicenna Way', $columns, true);
-            $nameIndex = $nameIndex === false ? 0 : $nameIndex;
-            $dateIndex = $dateIndex === false ? 1 : $dateIndex;
-
-            foreach ($rows as $row) {
-                if (!is_array($row)) continue;
-                $personName = trim((string) ($row[$nameIndex] ?? ''));
-                if ($personName === '') continue;
-
-                $person = $userByName->get($this->normalizePersonName($personName));
-                $personId = optional($person)->id ?: 'external:' . $this->normalizePersonName($personName);
-                if (!isset($people[$personId])) {
-                    $people[$personId] = [
-                        'id' => $personId,
-                        'name' => optional($person)->name ?: $personName,
-                        'role' => ['id' => optional(optional($person)->role)->id, 'name' => optional(optional($person)->role)->name ?: 'Belum dipetakan'],
-                        'department' => ['id' => optional(optional($person)->department)->id, 'name' => optional(optional($person)->department)->name],
-                        'categories' => collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
-                        $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => [], 'logs' => []],
-                        ])->all(),
-                    ];
-                }
-
-                $category = in_array($sheet->category, self::CATEGORIES, true) ? $sheet->category : null;
-                if (!$category) continue;
-                $entry = &$people[$personId]['categories'][$category];
-                $entry['entries']++;
-                $isFavorite = $favoriteIndex !== false && (string) ($row[$favoriteIndex] ?? '') === '1';
-                $hasAnalysis = $aiIndex !== false && trim((string) ($row[$aiIndex] ?? '')) !== '';
-                if ($isFavorite) $entry['favorite_points']++;
-                if ($hasAnalysis) $entry['analyzed']++;
-                $date = trim((string) ($row[$dateIndex] ?? ''));
-                $normalizedDate = $this->normalizeDateKey($date);
-                $behaviorIndex = array_search('Perilaku yang sudah dilakukan (Kemarin)', $columns, true);
-                $entry['logs'][] = [
-                    'date' => $normalizedDate ?: $date,
-                    'behavior' => $behaviorIndex === false ? '' : trim((string) ($row[$behaviorIndex] ?? '')),
-                    'favorite' => $isFavorite,
-                ];
-                if ($normalizedDate !== null && (!$entry['latest_date'] || $normalizedDate > $entry['latest_date'])) $entry['latest_date'] = $normalizedDate;
-                if ($normalizedDate !== null && !in_array($normalizedDate, $entry['dates'], true)) $entry['dates'][] = $normalizedDate;
-                unset($entry);
-            }
-        }
-
-        // Include team members from the role directory even when they have no entries yet.
-        foreach ($visibleUsers as $person) {
-            if (isset($people[$person->id])) continue;
-            $people[$person->id] = [
-                'id' => $person->id,
-                'name' => $person->name,
-                'role' => ['id' => optional($person->role)->id, 'name' => optional($person->role)->name ?: 'Belum dipetakan'],
-                'department' => ['id' => optional($person->department)->id, 'name' => optional($person->department)->name],
-                'categories' => collect(self::CATEGORIES)->mapWithKeys(fn (string $category) => [
-                    $category => ['entries' => 0, 'favorite_points' => 0, 'analyzed' => 0, 'latest_date' => null, 'dates' => [], 'missing_dates' => [], 'logs' => []],
-                ])->all(),
-            ];
-        }
 
         foreach ($people as $person) {
             foreach (self::CATEGORIES as $category) {
@@ -296,18 +432,33 @@ class AvicennaWayController extends Controller
                 $categoryTotals[$category]['entries'] += $entry['entries'];
                 $categoryTotals[$category]['favorite_points'] += $entry['favorite_points'];
                 $categoryTotals[$category]['analyzed'] += $entry['analyzed'];
-                $categoryTotals[$category]['dates'] = array_values(array_unique(array_merge($categoryTotals[$category]['dates'], $entry['dates'])));
-                if ($entry['entries'] > 0) $categoryTotals[$category]['people']++;
+                $categoryTotals[$category]['dates'] = array_values(
+                    array_unique(array_merge($categoryTotals[$category]['dates'], $entry['dates'])),
+                );
+                if ($entry['entries'] > 0) {
+                    $categoryTotals[$category]['people']++;
+                }
             }
         }
 
+        return $categoryTotals;
+    }
+
+    private function populateMissingDates(array &$people, array $categoryTotals): void
+    {
         $holidays = array_fill_keys([
-            '2026-01-01', '2026-01-16', '2026-02-16', '2026-02-17', '2026-03-18', '2026-03-19', '2026-03-20', '2026-03-21', '2026-03-22', '2026-03-23', '2026-03-24', '2026-04-03', '2026-04-05', '2026-05-01', '2026-05-14', '2026-05-15', '2026-05-27', '2026-05-28', '2026-05-31', '2026-06-01', '2026-06-16', '2026-08-17', '2026-08-25', '2026-12-24', '2026-12-25',
+            '2026-01-01', '2026-01-16', '2026-02-16', '2026-02-17', '2026-03-18', '2026-03-19', '2026-03-20',
+            '2026-03-21', '2026-03-22', '2026-03-23', '2026-03-24', '2026-04-03', '2026-04-05', '2026-05-01',
+            '2026-05-14', '2026-05-15', '2026-05-27', '2026-05-28', '2026-05-31', '2026-06-01', '2026-06-16',
+            '2026-08-17', '2026-08-25', '2026-12-24', '2026-12-25',
         ], true);
+
         foreach ($people as &$person) {
             foreach (self::CATEGORIES as $category) {
                 $rangeDates = $categoryTotals[$category]['dates'];
-                if (!$rangeDates) continue;
+                if (!$rangeDates) {
+                    continue;
+                }
                 sort($rangeDates);
                 try {
                     $start = Carbon::createFromFormat('Y-m-d', $rangeDates[0]);
@@ -315,19 +466,27 @@ class AvicennaWayController extends Controller
                 } catch (\Throwable $exception) {
                     continue;
                 }
-                if ($start->gt($end) || $start->diffInDays($end) > 3660) continue;
+                if ($start->gt($end) || $start->diffInDays($end) > 3660) {
+                    continue;
+                }
                 $loggedDates = array_fill_keys($person['categories'][$category]['dates'], true);
                 $missingDates = [];
                 for ($cursor = $start->copy(); $cursor->lte($end); $cursor->addDay()) {
                     $iso = $cursor->format('Y-m-d');
-                    if ($cursor->isWeekday() && !isset($holidays[$iso]) && !isset($loggedDates[$iso])) $missingDates[] = $iso;
+                    if ($cursor->isWeekday() && !isset($holidays[$iso]) && !isset($loggedDates[$iso])) {
+                        $missingDates[] = $iso;
+                    }
                 }
                 $person['categories'][$category]['missing_dates'] = $missingDates;
             }
         }
         unset($person);
+    }
 
-        $roleGroups = collect($people)->groupBy(fn (array $person) => $person['role']['id'] ?: 'unassigned')
+    private function buildRoleGroups(array $people): array
+    {
+        return collect($people)
+            ->groupBy(fn (array $person) => $person['role']['id'] ?: 'unassigned')
             ->map(function ($members, $roleId) {
                 $first = $members->first();
                 $categories = collect(self::CATEGORIES)->mapWithKeys(function (string $category) use ($members) {
@@ -345,13 +504,10 @@ class AvicennaWayController extends Controller
                     'members' => $members->values()->all(),
                     'categories' => $categories,
                 ];
-            })->sortBy('name')->values()->all();
-
-        return response()->json([
-            'categories' => self::CATEGORIES,
-            'category_totals' => $categoryTotals,
-            'roles' => $roleGroups,
-        ]);
+            })
+            ->sortBy('name')
+            ->values()
+            ->all();
     }
 
     private function normalizePersonName(?string $name): string
