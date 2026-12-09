@@ -20,7 +20,12 @@ interface MasterDataModalProps {
 
 export function MasterDataModal({ type, initialData, onClose, onSuccess }: MasterDataModalProps) {
   const { departments } = useKanban();
-  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
+  const [roles, setRoles] = useState<{
+    id: string;
+    name: string;
+    viewDepartments?: { id: string; name: string }[];
+    view_departments?: { id: string; name: string }[];
+  }[]>([]);
   const [selectedDepartmentIds, setSelectedDepartmentIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -41,6 +46,14 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
 
   const user = useAuthStore(state => state.user);
 
+  const selectedRole = roles.find((role) => role.id === roleId);
+  const selectedRoleDepartments = selectedRole?.viewDepartments || selectedRole?.view_departments || [];
+  const assignableDepartments = selectedRole
+    ? selectedRole.name.toLowerCase() === 'admin'
+      ? departments
+      : departments.filter((department) => selectedRoleDepartments.some((viewDepartment) => viewDepartment.id === department.id))
+    : departments;
+
   useEffect(() => {
     if (type === 'users') {
       // Fetch roles for user creation
@@ -56,6 +69,12 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       }
     }
   }, [type, departments, initialData, user]);
+
+  useEffect(() => {
+    if (type !== 'users' || !roleId || !roles.length) return;
+    if (assignableDepartments.some((department) => department.id === departmentId)) return;
+    setDepartmentId(assignableDepartments[0]?.id || '');
+  }, [type, roleId, roles, departmentId, assignableDepartments]);
 
   useEffect(() => {
     if (initialData) {
@@ -395,7 +414,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                       onChange={(e) => setDepartmentId(e.target.value)}
                       className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl p-3 pr-10 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all appearance-none"
                     >
-                      {departments.map(d => (
+                      {assignableDepartments.map(d => (
                         <option key={d.id} value={d.id} className="bg-bgSecondary text-textPrimary">{d.name}</option>
                       ))}
                     </select>
@@ -403,6 +422,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                       <svg className="w-4 h-4 text-textSecondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
                     </div>
                   </div>
+                  {selectedRole && selectedRole.name.toLowerCase() !== 'admin' && assignableDepartments.length === 0 && (
+                    <p className="mt-1 text-xs text-red-500">Role ini belum memiliki departemen yang dapat dilihat. Atur terlebih dahulu pada tab Roles.</p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

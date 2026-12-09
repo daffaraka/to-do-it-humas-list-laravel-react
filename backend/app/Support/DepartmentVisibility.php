@@ -31,4 +31,16 @@ class DepartmentVisibility
         $ids = self::ids($user);
         return $ids === null ? $query : $query->whereIn($column, $ids);
     }
+
+    /**
+     * Scope department assessment data by the departments configured on the
+     * user's role in Master Data -> Roles.
+     *
+     * This keeps the assessment shared for everyone viewing the same allowed
+     * department while still respecting the role's department visibility.
+     */
+    public static function applyDepartmentAssessment(Builder $query, User $user, string $column = 'department_id'): Builder
+    {
+        return self::apply($query, $user, $column);
+    }
 }

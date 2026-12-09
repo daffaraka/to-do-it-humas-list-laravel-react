@@ -11,9 +11,13 @@ use App\Support\DepartmentVisibility;
 
 class KpiController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return response()->json(DepartmentVisibility::apply(Kpi::with(['boards.tasks.collaborators.department', 'boards.user', 'department']), request()->user())->get());
+        $query = Kpi::with(['boards.tasks.collaborators.department', 'boards.user', 'department']);
+        $query = $request->boolean('department_scope')
+            ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
+            : DepartmentVisibility::apply($query, $request->user());
+        return response()->json($query->get());
     }
 
     public function store(Request $request)

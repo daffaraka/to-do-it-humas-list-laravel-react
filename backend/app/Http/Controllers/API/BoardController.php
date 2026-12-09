@@ -8,8 +8,23 @@ use App\Support\DepartmentVisibility;
 
 class BoardController extends Controller
 {
-    public function index() {
-        $boards = DepartmentVisibility::apply(Board::with(['tasks.collaborators.department', 'user', 'department', 'kategoriProgram', 'kpi']), request()->user())->get();
+    public function index(Request $request) {
+        $query = Board::with(['tasks.collaborators.department', 'user', 'department', 'kategoriProgram', 'kpi']);
+        if ($request->boolean('department_scope')) {
+            // Some WIG boards do not have their own department_id. Their
+            // department is inherited from the linked Main Project/KPI.
+            $visibleDepartmentIds = DepartmentVisibility::ids($request->user());
+            if ($visibleDepartmentIds !== null) {
+                $query->where(function ($boardQuery) use ($visibleDepartmentIds) {
+                    $boardQuery
+                        ->whereIn('department_id', $visibleDepartmentIds)
+                        ->orWhereHas('kpi', fn ($kpiQuery) => $kpiQuery->whereIn('department_id', $visibleDepartmentIds));
+                });
+            }
+        } else {
+            $query = DepartmentVisibility::apply($query, $request->user());
+        }
+        $boards = $query->get();
         $boards->each->append('score');
         return response()->json($boards);
     }

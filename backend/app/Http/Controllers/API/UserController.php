@@ -10,8 +10,11 @@ use App\Support\DepartmentVisibility;
 class UserController extends Controller
 {
     public function index(Request $request) {
-        $query = User::with(['role', 'department']);
-        return response()->json(DepartmentVisibility::apply($query, $request->user())->get());
+        $query = User::with(['role.viewDepartments:id,name', 'department']);
+        $query = $request->boolean('department_scope')
+            ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
+            : DepartmentVisibility::apply($query, $request->user());
+        return response()->json($query->get());
     }
 
     public function collaborators() {

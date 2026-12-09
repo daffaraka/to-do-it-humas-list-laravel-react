@@ -46,7 +46,22 @@ class TaskController extends Controller
         if ($request->boardId) {
             $query->where('board_id', $request->boardId);
         }
-        if ($visibleDepartmentIds !== null) {
+        if ($request->boolean('department_scope')) {
+            // A task can inherit its department through a WIG board whose
+            // department_id is empty but whose linked KPI has the department.
+            $assessmentDepartmentIds = DepartmentVisibility::ids($request->user());
+            if ($assessmentDepartmentIds !== null) {
+                $query->where(function ($taskQuery) use ($assessmentDepartmentIds) {
+                    $taskQuery
+                        ->whereIn('department_id', $assessmentDepartmentIds)
+                        ->orWhereHas('board', function ($boardQuery) use ($assessmentDepartmentIds) {
+                            $boardQuery
+                                ->whereIn('department_id', $assessmentDepartmentIds)
+                                ->orWhereHas('kpi', fn ($kpiQuery) => $kpiQuery->whereIn('department_id', $assessmentDepartmentIds));
+                        });
+                });
+            }
+        } elseif ($visibleDepartmentIds !== null) {
             $query->whereIn('department_id', $visibleDepartmentIds);
         }
         $tasks = $query->orderBy('position')->get();

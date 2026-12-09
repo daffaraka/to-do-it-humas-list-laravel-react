@@ -129,7 +129,7 @@ export function Header() {
               <ChevronDown size={14} className={`transition-transform ${isCalendarMenuOpen ? "rotate-180" : ""}`} />
             </button>
           </div>
-          {isAdmin && (
+          {user && (
             <Link
               to="/master"
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${isMasterData ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
@@ -305,7 +305,7 @@ export function Header() {
               </div>
             )}
           </div>
-          {isAdmin && (
+          {user && (
             <Link
               to="/master"
               onClick={() => setIsMobileMenuOpen(false)}

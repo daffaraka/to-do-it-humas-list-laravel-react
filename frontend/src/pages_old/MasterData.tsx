@@ -31,6 +31,11 @@ export function MasterData() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role?.name?.toLowerCase() === "admin";
+
+  useEffect(() => {
+    if (isAdmin) setActiveTab("users");
+  }, [isAdmin]);
 
   useEffect(() => {
     fetchData();
@@ -72,23 +77,6 @@ export function MasterData() {
     setIsModalOpen(true);
   };
 
-  if (user?.role?.name?.toLowerCase() !== "admin") {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <h2 className="text-xl font-bold text-red-500 mb-4">Akses Ditolak</h2>
-        <p className="text-textSecondary mb-6">
-          Anda tidak memiliki akses ke halaman ini.
-        </p>
-        <button
-          onClick={() => (window.location.hash = "")}
-          className="px-4 py-2 bg-indigo-600 text-white rounded-lg"
-        >
-          Kembali ke Dashboard
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="flex-1 overflow-y-auto bg-bgPrimary p-6 sm:p-10">
       <div className="max-w-[1920px] mx-auto space-y-8">
@@ -113,22 +101,22 @@ export function MasterData() {
 
         <div className="flex gap-2 border-b border-borderBase pb-4 overflow-x-auto">
           <button
-            onClick={() => setActiveTab("users")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "users" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
-          >
-            <Users size={16} /> Users
+              onClick={() => setActiveTab("users")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "users" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
+            >
+              <Users size={16} /> Users
           </button>
           <button
-            onClick={() => setActiveTab("departments")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "departments" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
-          >
-            <Briefcase size={16} /> Departments
+              onClick={() => setActiveTab("departments")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "departments" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
+            >
+              <Briefcase size={16} /> Departments
           </button>
           <button
-            onClick={() => setActiveTab("roles")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "roles" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
-          >
-            <Shield size={16} /> Roles
+              onClick={() => setActiveTab("roles")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === "roles" ? "bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" : "text-textSecondary hover:bg-bgGlass"}`}
+            >
+              <Shield size={16} /> Roles
           </button>
           <button
             onClick={() => setActiveTab("kpis")}
@@ -181,7 +169,7 @@ export function MasterData() {
               <h2 className="text-lg font-semibold text-textPrimary capitalize">
                 Data {activeTab.replace("-", " ")}
               </h2>
-              {activeTab !== "task-weights" && (
+              {(isAdmin || activeTab === "kpis") && activeTab !== "task-weights" && (
                 <button
                   onClick={handleAdd}
                   className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors shadow-sm text-sm"
@@ -241,7 +229,7 @@ export function MasterData() {
                         Departemen yang dapat dilihat
                       </th>
                     )}
-                    <th className="px-6 py-4 font-medium text-right">Aksi</th>
+                    {isAdmin && <th className="px-6 py-4 font-medium text-right">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-borderBase">
@@ -287,7 +275,11 @@ export function MasterData() {
                         <td className="px-6 py-4">{item.email}</td>
                       )}
                       {activeTab === "users" && (
-                        <td className="px-6 py-4">{item.department?.name}</td>
+                        <td className="px-6 py-4 max-w-[360px] whitespace-normal">
+                          {(item.role?.viewDepartments || item.role?.view_departments)?.length
+                            ? (item.role.viewDepartments || item.role.view_departments).map((department: any) => department.name).join(", ")
+                            : item.department?.name || <span className="text-textSecondary">Belum dipilih</span>}
+                        </td>
                       )}
                       {activeTab === "users" && (
                         <td className="px-6 py-4">{item.role?.name}</td>
@@ -316,7 +308,7 @@ export function MasterData() {
                             : "-"}
                         </td>
                       )}
-                      <td className="px-6 py-4 text-right space-x-2">
+                      {isAdmin && <td className="px-6 py-4 text-right space-x-2">
                         <button
                           onClick={() => handleEdit(item)}
                           className="px-3 py-1.5 bg-white dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs font-medium border border-indigo-200 dark:border-indigo-500/30 rounded-lg shadow-sm hover:bg-indigo-50 dark:hover:bg-indigo-500/20 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all"
@@ -329,7 +321,7 @@ export function MasterData() {
                         >
                           Hapus
                         </button>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>

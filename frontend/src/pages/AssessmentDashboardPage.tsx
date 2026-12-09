@@ -132,6 +132,7 @@ type AssessmentRow = AssessmentUser & {
 type DepartmentAssessmentRow = {
   id: string;
   name: string;
+  department?: { name?: string };
   people: number;
   totalJobs: number;
   newJobs: number;
@@ -1553,10 +1554,10 @@ export default function AssessmentDashboardPage() {
     let active = true;
     setIsLoading(true);
     Promise.all([
-      cachedGet<any[]>("/users"),
-      cachedGet<any[]>("/boards"),
-      cachedGet<any[]>("/kpis"),
-      cachedGet<any[]>("/tasks"),
+      cachedGet<any[]>("/users?department_scope=1"),
+      cachedGet<any[]>("/boards?department_scope=1"),
+      cachedGet<any[]>("/kpis?department_scope=1"),
+      cachedGet<any[]>("/tasks?department_scope=1"),
     ])
       .then(([usersResponse, boardsResponse, kpisResponse, tasksResponse]) => {
         if (!active) return;

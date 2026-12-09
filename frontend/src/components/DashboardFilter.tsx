@@ -66,8 +66,9 @@ export function DashboardFilter({
         </button>
       </div>
 
-      {activeTab === "wig" && (
-        <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3 mb-6">
+        {activeTab === "wig" && (
+          <>
           <div className="relative">
             <button
               onClick={() => setIsDeptDropdownOpen(!isDeptDropdownOpen)}
@@ -138,15 +139,17 @@ export function DashboardFilter({
               ✕ Reset
             </button>
           )}
+          </>
+        )}
 
-          <div className="relative flex-1 max-w-sm ml-auto">
+        <div className="relative flex-1 max-w-sm ml-auto">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
               size={16}
             />
             <input
               type="text"
-              placeholder="Cari project, board..."
+              placeholder={activeTab === "program_kerja" ? "Cari Program Kerja, board..." : "Cari project, board..."}
               value={searchKpi}
               onChange={(e) => setSearchKpi(e.target.value)}
               className="w-full bg-white dark:bg-bgSecondary border border-gray-200 dark:border-borderBase rounded-xl py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder-textSecondary/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-400 transition-all shadow-sm"
@@ -159,9 +162,8 @@ export function DashboardFilter({
                 <X size={14} />
               </button>
             )}
-          </div>
         </div>
-      )}
+      </div>
     </>
   );
 }
