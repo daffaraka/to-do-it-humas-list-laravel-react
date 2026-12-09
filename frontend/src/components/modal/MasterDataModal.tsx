@@ -19,7 +19,7 @@ interface MasterDataModalProps {
 }
 
 export function MasterDataModal({ type, initialData, onClose, onSuccess }: MasterDataModalProps) {
-  const { departments } = useKanban();
+  const departments = useKanban((state) => state.departments);
   const [roles, setRoles] = useState<{
     id: string;
     name: string;
@@ -39,6 +39,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [targetDate, setTargetDate] = useState<Date | null>(null);
+  const [bobotKpi, setBobotKpi] = useState<number>(100);
   // Task Weight specific
   const [weight, setWeight] = useState(0);
   // Label specific
@@ -87,7 +88,11 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
         setTitle(initialData.title || '');
         setDescription(initialData.description || '');
         setDepartmentId(initialData.departmentId || (initialData.department?.id) || '');
-        if (initialData.targetDate) setTargetDate(new Date(initialData.targetDate));
+        setBobotKpi(Number(initialData.bobotKpi ?? initialData.bobot_kpi ?? 100));
+        if (initialData.targetDate) {
+          const parsedDate = new Date(initialData.targetDate);
+          setTargetDate(Number.isNaN(parsedDate.getTime()) ? null : parsedDate);
+        }
       } else if (type === 'task-weights') {
         setWeight(initialData.weight || 0);
       } else if (type === 'labels') {
@@ -109,6 +114,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
     if (type === 'kpis' && !title.trim()) return;
     if (type === 'task-weights' && weight < 1) return;
     if (type === 'labels' && !color) return;
+    if (type === 'users' && !initialData && (!email || !password || !departmentId || !roleId)) return;
 
     setLoading(true);
     try {
@@ -119,7 +125,13 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
           if (password) payload.password = password;
           await api.patch(`/users/${initialData.id}`, payload);
         } else if (type === 'kpis') {
-          await api.put(`/kpis/${initialData.id}`, { title, description, targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null, departmentId });
+          await api.put(`/kpis/${initialData.id}`, {
+            title,
+            description,
+            targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null,
+            departmentId,
+            bobotKpi: Number(bobotKpi) || 0,
+          });
         } else if (type === 'task-weights') {
           await api.put(`/task-weights/${initialData.id}`, { weight });
         } else if (type === 'labels') {
@@ -132,10 +144,15 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       } else {
         // CREATE MODE
         if (type === 'users') {
-          if (!email || !password || !departmentId || !roleId) return;
           await api.post('/users', { name, email, password, departmentId, roleId });
         } else if (type === 'kpis') {
-          await api.post('/kpis', { title, description, targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null, departmentId });
+          await api.post('/kpis', {
+            title,
+            description,
+            targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null,
+            departmentId,
+            bobotKpi: Number(bobotKpi) || 0,
+          });
         } else if (type === 'labels') {
           await api.post('/labels', { name, color });
         } else if (type === 'roles') {
@@ -157,9 +174,18 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
     if (type === 'users') return `${action} Pengguna`;
     if (type === 'departments') return `${action} Departemen`;
     if (type === 'kpis') return `${action} WIG`;
+    if (type === 'kategori-program-kerja') return `${action} Kategori Program`;
     if (type === 'task-weights') return `${action} Bobot Pekerjaan`;
     if (type === 'labels') return `${action} Label`;
     return `${action} Jabatan (Role)`;
+  };
+
+  const namePlaceholders: Record<string, string> = {
+    users: 'Masukkan nama lengkap',
+    departments: 'Masukkan nama departemen',
+    roles: 'Masukkan nama jabatan (role)',
+    'kategori-program-kerja': 'Masukkan nama kategori program',
+    labels: 'Masukkan nama label',
   };
 
   return createPortal(
@@ -182,7 +208,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
 
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto custom-scrollbar">
           {/* Name Field (Common) */}
-          {type !== 'kpis' && (
+          {type !== 'kpis' && type !== 'task-weights' && (
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-textSecondary flex items-center gap-2">
                 {type === 'users' ? <User size={14} className="text-indigo-400" /> : <Tag size={14} className="text-indigo-400" />}
@@ -194,7 +220,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={`Masukkan nama ${type === 'labels' ? 'label' : type.slice(0, -1)}`}
+                placeholder={namePlaceholders[type] || 'Masukkan nama'}
                 className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl p-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary"
               />
             </div>
@@ -365,6 +391,20 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-textSecondary flex items-center gap-2">
+                  Bobot WIG (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={bobotKpi}
+                  onChange={(e) => setBobotKpi(Number(e.target.value))}
+                  className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl p-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all"
+                />
+              </div>
+
             </>
           )}
 
@@ -462,7 +502,14 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
             </button>
             <button
               type="submit"
-              disabled={loading || (type === 'kpis' ? !title.trim() : !name.trim())}
+              disabled={
+                loading ||
+                (type === 'kpis'
+                  ? !title.trim()
+                  : type === 'task-weights'
+                    ? weight < 1
+                    : !name.trim())
+              }
               className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 border border-indigo-700 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-sm transition-all"
             >
               {loading ? 'Menyimpan...' : 'Simpan'}
