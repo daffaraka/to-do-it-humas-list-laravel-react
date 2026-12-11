@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import {
@@ -7,11 +8,13 @@ import {
   AVICENNA_CATEGORIES,
   blankAvicennaSheet,
   DATE_COLUMN_NAME,
+  filterSheetRows,
   getColumnIndex,
   getTodayIsoDate,
   groupRowsByDate,
   normalizeSheetResponse,
   removeRowFromSheet,
+  resolveCategoryParam,
   sortRowItemsDescending,
   sortSheetDescending,
   summarizeFavorites,
@@ -39,12 +42,56 @@ function useAvicennaWayPersistence() {
   const [isLoading, setIsLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pendingSheetsRef = useRef<Record<string, AvicennaWaySheet>>({});
+  const isMountedRef = useRef(true);
+
+  const saveSheet = useCallback((sheetToSave: AvicennaWaySheet) => {
+    delete pendingSheetsRef.current[sheetToSave.category];
+    const dateIndex = getColumnIndex(sheetToSave.columns, DATE_COLUMN_NAME, 1);
+    const sortedRows = sortRowItemsDescending(sheetToSave.rows, dateIndex);
+
+    if (isMountedRef.current) {
+      setSaveState("saving");
+    }
+
+    api
+      .put(`/avicenna-way/${encodeURIComponent(sheetToSave.category)}`, {
+        columns: sheetToSave.columns,
+        rows: sortedRows.map((row) => row.cells),
+      })
+      .then(() => {
+        if (isMountedRef.current) {
+          setSaveState("saved");
+        }
+      })
+      .catch(() => {
+        if (isMountedRef.current) {
+          setSaveState("error");
+        }
+      });
+  }, []);
+
+  const flushPendingSaves = useCallback(() => {
+    const entries = Object.entries(pendingSheetsRef.current);
+    if (entries.length === 0) return;
+
+    entries.forEach(([category, pendingSheet]) => {
+      if (saveTimers.current[category]) {
+        clearTimeout(saveTimers.current[category]);
+        delete saveTimers.current[category];
+      }
+      saveSheet(pendingSheet);
+    });
+  }, [saveSheet]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const timers = saveTimers.current;
+
     api
       .get<AvicennaWaySheetResponse[]>("/avicenna-way")
       .then(({ data }) => {
+        if (!isMountedRef.current) return;
         const next: Record<string, AvicennaWaySheet> = {};
         AVICENNA_CATEGORIES.forEach((category) => {
           const found = data.find((item) => item.category === category);
@@ -54,26 +101,32 @@ function useAvicennaWayPersistence() {
         });
         setSheets(next);
       })
-      .catch(() => setSaveState("error"))
-      .finally(() => setIsLoading(false));
+      .catch(() => {
+        if (isMountedRef.current) {
+          setSaveState("error");
+        }
+      })
+      .finally(() => {
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
+      });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushPendingSaves();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      isMountedRef.current = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       Object.values(timers).forEach(clearTimeout);
+      flushPendingSaves();
     };
-  }, []);
-
-  const saveSheet = useCallback((sheetToSave: AvicennaWaySheet) => {
-    const dateIndex = getColumnIndex(sheetToSave.columns, DATE_COLUMN_NAME, 1);
-    const sortedRows = sortRowItemsDescending(sheetToSave.rows, dateIndex);
-    setSaveState("saving");
-    api
-      .put(`/avicenna-way/${encodeURIComponent(sheetToSave.category)}`, {
-        columns: sheetToSave.columns,
-        rows: sortedRows.map((row) => row.cells),
-      })
-      .then(() => setSaveState("saved"))
-      .catch(() => setSaveState("error"));
-  }, []);
+  }, [flushPendingSaves]);
 
   const updateSheet = useCallback(
     (
@@ -84,37 +137,64 @@ function useAvicennaWayPersistence() {
         const nextSheet = updater(
           current[category] || blankAvicennaSheet(category),
         );
+        pendingSheetsRef.current[category] = nextSheet;
         if (saveTimers.current[category]) {
           clearTimeout(saveTimers.current[category]);
         }
-        saveTimers.current[category] = setTimeout(
-          () => saveSheet(nextSheet),
-          650,
-        );
+        saveTimers.current[category] = setTimeout(() => {
+          delete saveTimers.current[category];
+          saveSheet(nextSheet);
+        }, 650);
         return { ...current, [category]: nextSheet };
       });
     },
     [saveSheet],
   );
 
-  return { sheets, setSheets, isLoading, saveState, setSaveState, updateSheet };
+  return { sheets, setSheets, isLoading, saveState, updateSheet };
 }
 
 export function useAvicennaWaySheets() {
-  const { sheets, setSheets, isLoading, saveState, setSaveState, updateSheet } =
+  const { sheets, setSheets, isLoading, saveState, updateSheet } =
     useAvicennaWayPersistence();
-  const [activeCategory, setActiveCategory] = useState<string>(
-    AVICENNA_CATEGORIES[0],
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeCategory = resolveCategoryParam(searchParams.get("tab"));
   const [pinnedRowDates, setPinnedRowDates] = useState<Record<string, string>>(
     {},
   );
+  const [analyzingRowIds, setAnalyzingRowIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
   const currentUser = useAuthStore((state) => state.user);
   const sheet = sheets[activeCategory] || blankAvicennaSheet(activeCategory);
+  const isFiltered = searchQuery.trim() !== "" || dateFilter.trim() !== "";
+
+  const setActiveCategory = useCallback(
+    (category: string) => {
+      const resolved = resolveCategoryParam(category);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("tab", resolved);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const visibleRows = useMemo(
+    () => filterSheetRows(sheet.rows, sheet.columns, searchQuery, dateFilter),
+    [sheet.rows, sheet.columns, searchQuery, dateFilter],
+  );
 
   const dateGroups = useMemo(
-    () => groupRowsByDate(sheet.rows, sheet.columns, pinnedRowDates),
-    [sheet.rows, sheet.columns, pinnedRowDates],
+    () => groupRowsByDate(visibleRows, sheet.columns, pinnedRowDates),
+    [visibleRows, sheet.columns, pinnedRowDates],
   );
 
   const favoriteSummary = useMemo(
@@ -152,6 +232,12 @@ export function useAvicennaWaySheets() {
   };
 
   const addRow = (defaultDate = getTodayIsoDate()) => {
+    if (searchQuery.trim() !== "") {
+      setSearchQuery("");
+    }
+    if (dateFilter && dateFilter !== defaultDate) {
+      setDateFilter("");
+    }
     updateSheet(activeCategory, (current) =>
       addRowToSheet(current, currentUser?.name || "", defaultDate),
     );
@@ -168,23 +254,44 @@ export function useAvicennaWaySheets() {
   };
 
   const analyzeRow = async (rowId: string) => {
-    const targetRow = sheet.rows.find((row) => row.id === rowId);
-    if (!targetRow) return;
+    const targetCategory = activeCategory;
+    const targetSheet =
+      sheets[targetCategory] || blankAvicennaSheet(targetCategory);
+    const targetRow = targetSheet.rows.find((row) => row.id === rowId);
+    if (!targetRow || analyzingRowIds[rowId]) return;
 
-    setSaveState("saving");
+    const aiColumnIndex = getColumnIndex(
+      targetSheet.columns,
+      AI_COLUMN_NAME,
+      7,
+    );
+    setActionError(null);
+    setAnalyzingRowIds((current) => ({ ...current, [rowId]: true }));
+
     try {
       const { data } = await api.post<AvicennaWayAnalysis>(
-        `/avicenna-way/${encodeURIComponent(activeCategory)}/analyze`,
-        { row: targetRow.cells, active_category: activeCategory },
+        `/avicenna-way/${encodeURIComponent(targetCategory)}/analyze`,
+        { row: targetRow.cells, active_category: targetCategory },
       );
-      const aiColumnIndex = getColumnIndex(sheet.columns, AI_COLUMN_NAME, 7);
-      setCell(rowId, aiColumnIndex, JSON.stringify(data));
-      setSaveState("saved");
+      updateSheet(targetCategory, (current) =>
+        updateCellInSheet(current, rowId, aiColumnIndex, JSON.stringify(data)),
+      );
     } catch (error: unknown) {
-      setSaveState("error");
-      window.alert(extractErrorMessage(error));
+      setActionError(extractErrorMessage(error));
+    } finally {
+      setAnalyzingRowIds((current) => {
+        const next = { ...current };
+        delete next[rowId];
+        return next;
+      });
     }
   };
+
+  const dismissActionError = useCallback(() => setActionError(null), []);
+  const resetFilters = useCallback(() => {
+    setSearchQuery("");
+    setDateFilter("");
+  }, []);
 
   return {
     sheets,
@@ -194,7 +301,18 @@ export function useAvicennaWaySheets() {
     saveState,
     sheet,
     dateGroups,
+    totalRowCount: sheet.rows.length,
+    visibleRowCount: visibleRows.length,
+    searchQuery,
+    setSearchQuery,
+    dateFilter,
+    setDateFilter,
+    isFiltered,
+    resetFilters,
     favoriteSummary,
+    analyzingRowIds,
+    actionError,
+    dismissActionError,
     setCell,
     handleDateFocusStart,
     handleDateFocusEnd,

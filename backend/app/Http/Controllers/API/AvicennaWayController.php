@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AvicennaWaySheet;
 use App\Models\User;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Client\ConnectionException;
@@ -21,7 +22,7 @@ class AvicennaWayController extends Controller
         'Integritas' => 'Makna: Sikap konsisten antara nilai-nilai, ucapan, dan tindakan yang dilandasi kejujuran, etika, tanggung jawab serta komitmen untuk melakukan dengan benar. Perilaku utama: bertindak jujur, bertanggung jawab, dan amanah. Fokus: dapat dipercaya dalam menyusun dan menyampaikan laporan secara benar, akurat, tepat waktu, serta teguh menjaga kerahasiaan data Yayasan dan Sekolah.',
         'Profesional' => 'Makna: Sikap dan perilaku yang menunjukkan kompetensi terbaik, etos kerja tinggi, tanggung jawab, etika kerja serta komitmen terhadap mutu dan standar kerja. Perilaku utama: etos kerja tinggi, terus belajar dan mengembangkan diri, mengambil keputusan berbasis data dan analisis, disiplin, bertanggung jawab, dan menunjukkan sikap kerja prima. Fokus: masuk tepat waktu, proaktif meningkatkan kompetensi, berbagi praktik baik, serta konsisten melakukan perencanaan, pelaksanaan, evaluasi, dan refleksi sesuai standar.',
         'Adaptif' => 'Makna: Kemauan dan kemampuan menyesuaikan diri melalui sikap terbuka, proses belajar, dan inovasi untuk merespons perubahan secara positif. Perilaku utama: terbuka terhadap perubahan, ide, dan cara baru; berpikir kritis, kreatif, dan inovatif. Fokus: beradaptasi dengan sistem, tata cara kerja, teknologi, dan kebijakan organisasi serta melakukan inovasi untuk memperbaiki tata cara kerja.',
-        'Bersinergi' => 'Makna: Kemampuan berkolaborasi secara efektif dan harmonis dengan berbagai pihak untuk mencapai tujuan bersama. Perilaku utama: berkomunikasi terbuka, santun, fokus pada solusi, dan proaktif menjalin kolaborasi lintas. Fokus: aktif dalam kegiatan organisasi dan komunitas belajar serta berkomunikasi dan berkolaborasi antar unit, departemen, dan bidang kerja.',
+        'Sinergi' => 'Makna: Kemampuan berkolaborasi secara efektif dan harmonis dengan berbagai pihak untuk mencapai tujuan bersama. Perilaku utama: berkomunikasi terbuka, santun, fokus pada solusi, dan proaktif menjalin kolaborasi lintas. Fokus: aktif dalam kegiatan organisasi dan komunitas belajar serta berkomunikasi dan berkolaborasi antar unit, departemen, dan bidang kerja.',
         'Dedikatif' => 'Makna: Menjalankan tugas dengan penuh komitmen, totalitas, dan tangguh untuk memberikan kontribusi dan pengabdian terbaik demi kemajuan peserta didik serta lembaga. Perilaku utama: menjalankan tugas semaksimal mungkin, tangguh mencapai tujuan organisasi, dan peduli terhadap lingkungan kerja, sekolah, serta sekitarnya. Fokus: totalitas berkontribusi, mendahulukan komitmen waktu untuk organisasi, dan menunjukkan kepedulian terhadap lingkungan.',
     ];
 
@@ -176,34 +177,42 @@ class AvicennaWayController extends Controller
     public function index(Request $request)
     {
         $userId = $request->user()->id;
-        $allSheets = AvicennaWaySheet::query()->get()->groupBy('category');
 
-        // Avicenna Way is a collaborative workbook. The rows are not owned by
-        // the account that initially created the sheet, so every user must see
-        // the complete, de-duplicated dataset.
-        $sheets = collect(self::CATEGORIES)->map(function (string $category) use ($allSheets, $userId) {
-            $defaults = $this->defaults($category);
-            $sources = $allSheets->get($category, collect());
-            $source = $sources->first();
+        $payload = ResponseCache::rememberGlobal(
+            ResponseCache::NS_AVICENNA,
+            'sheets:all',
+            60,
+            function () use ($userId): array {
+                $allSheets = AvicennaWaySheet::query()->get()->groupBy('category');
 
-            $deduplicated = $this->deduplicateCategorySheets($sources, $defaults['columns']);
-            $columns = $deduplicated['columns'];
-            $rows = $this->sortRowsByDateDescending($columns, $deduplicated['rows'] ?: $defaults['rows']);
+                // Avicenna Way is a collaborative workbook. The rows are not owned by
+                // the account that initially created the sheet, so every user must see
+                // the complete, de-duplicated dataset.
+                return collect(self::CATEGORIES)->map(function (string $category) use ($allSheets, $userId) {
+                    $defaults = $this->defaults($category);
+                    $sources = $allSheets->get($category, collect());
+                    $source = $sources->first();
 
-            if ($source instanceof AvicennaWaySheet) {
-                $source->setAttribute('columns', $columns);
-                $source->setAttribute('rows', $rows);
-                return $source;
-            }
+                    $deduplicated = $this->deduplicateCategorySheets($sources, $defaults['columns']);
+                    $columns = $deduplicated['columns'];
+                    $rows = $this->sortRowsByDateDescending($columns, $deduplicated['rows'] ?: $defaults['rows']);
 
-            return AvicennaWaySheet::create([
-                'id' => (string) Str::uuid(),
-                'user_id' => $userId,
-                ...$defaults,
-            ]);
-        });
+                    if ($source instanceof AvicennaWaySheet) {
+                        $source->setAttribute('columns', $columns);
+                        $source->setAttribute('rows', $rows);
+                        return $source->toArray();
+                    }
 
-        return response()->json($sheets->values());
+                    return AvicennaWaySheet::create([
+                        'id' => (string) Str::uuid(),
+                        'user_id' => $userId,
+                        ...$defaults,
+                    ])->toArray();
+                })->values()->all();
+            },
+        );
+
+        return response()->json($payload);
     }
 
     public function update(Request $request, string $category)
@@ -266,49 +275,61 @@ class AvicennaWayController extends Controller
             $sheet = $sheets->first()->fresh();
         }
 
+        ResponseCache::bump(ResponseCache::NS_AVICENNA);
+
         return response()->json($sheet);
     }
 
     public function report(Request $request)
     {
-        $visibleUsers = DepartmentVisibility::apply(
-            User::query()->with(['role:id,name', 'department:id,name']),
+        $payload = ResponseCache::rememberForVisibility(
+            ResponseCache::NS_AVICENNA,
             $request->user(),
-        )->orderBy('name')->get();
+            'report',
+            60,
+            function () use ($request): array {
+                $visibleUsers = DepartmentVisibility::apply(
+                    User::query()->with(['role:id,name', 'department:id,name']),
+                    $request->user(),
+                )->orderBy('name')->get();
 
-        $userByName = $visibleUsers->keyBy(fn (User $user) => $this->normalizePersonName($user->name));
-        $sheetsByCategory = AvicennaWaySheet::query()
-            ->whereIn('user_id', $visibleUsers->pluck('id'))
-            ->get()
-            ->groupBy('category');
+                $userByName = $visibleUsers->keyBy(fn (User $user) => $this->normalizePersonName($user->name));
+                $sheetsByCategory = AvicennaWaySheet::query()
+                    ->whereIn('user_id', $visibleUsers->pluck('id'))
+                    ->get()
+                    ->groupBy('category');
 
-        $people = [];
-        foreach (self::CATEGORIES as $category) {
-            $sources = $sheetsByCategory->get($category, collect());
-            if ($sources->isEmpty()) {
-                continue;
-            }
+                $people = [];
+                foreach (self::CATEGORIES as $category) {
+                    $sources = $sheetsByCategory->get($category, collect());
+                    if ($sources->isEmpty()) {
+                        continue;
+                    }
 
-            $deduplicated = $this->deduplicateCategorySheets($sources, $this->defaults($category)['columns']);
-            $this->accumulateCategoryRows($people, $category, $deduplicated['columns'], $deduplicated['rows'], $userByName);
-        }
+                    $deduplicated = $this->deduplicateCategorySheets($sources, $this->defaults($category)['columns']);
+                    $this->accumulateCategoryRows($people, $category, $deduplicated['columns'], $deduplicated['rows'], $userByName);
+                }
 
-        // Include team members from the role directory even when they have no entries yet.
-        foreach ($visibleUsers as $person) {
-            if (!isset($people[$person->id])) {
-                $people[$person->id] = $this->createEmptyPersonRecord($person->id, $person->name, $person);
-            }
-        }
+                // Include team members from the role directory even when they have no entries yet.
+                foreach ($visibleUsers as $person) {
+                    if (!isset($people[$person->id])) {
+                        $people[$person->id] = $this->createEmptyPersonRecord($person->id, $person->name, $person);
+                    }
+                }
 
-        $categoryTotals = $this->buildCategoryTotals($people);
-        $this->populateMissingDates($people, $categoryTotals);
-        $roleGroups = $this->buildRoleGroups($people);
+                $categoryTotals = $this->buildCategoryTotals($people);
+                $this->populateMissingDates($people, $categoryTotals);
+                $roleGroups = $this->buildRoleGroups($people);
 
-        return response()->json([
-            'categories' => self::CATEGORIES,
-            'category_totals' => $categoryTotals,
-            'roles' => $roleGroups,
-        ]);
+                return [
+                    'categories' => self::CATEGORIES,
+                    'category_totals' => $categoryTotals,
+                    'roles' => $roleGroups,
+                ];
+            },
+        );
+
+        return response()->json($payload);
     }
 
     private function accumulateCategoryRows(
@@ -543,7 +564,7 @@ class AvicennaWayController extends Controller
             ->map(fn ($rubric, $name) => "{$name}: {$rubric}")
             ->implode("\n");
 
-        $prompt = "Analisis perilaku pegawai berdasarkan rumusan Nilai Avicenna Way berikut. Sheet aktif: {$category}.\n\n{$rubricText}\n\nData satu baris: {$rowText}\n\nBerikan JSON valid saja dengan struktur: {\"primary_category\": string, \"scores\": {\"Integritas\": number, \"Profesional\": number, \"Adaptif\": number, \"Bersinergi\": number, \"Dedikatif\": number}, \"status\": \"Sesuai\"|\"Perlu ditinjau\", \"explanation\": string, \"suggestion\": string}. Persentase 0-100 harus mencerminkan kecocokan perilaku terhadap masing-masing rumusan. Jika kategori utama berbeda dari sheet aktif, jelaskan perbedaannya.";
+        $prompt = "Analisis perilaku pegawai berdasarkan rumusan Nilai Avicenna Way berikut. Sheet aktif: {$category}.\n\n{$rubricText}\n\nData satu baris: {$rowText}\n\nBerikan JSON valid saja dengan struktur: {\"primary_category\": string, \"scores\": {\"Integritas\": number, \"Profesional\": number, \"Adaptif\": number, \"Dedikatif\": number, \"Sinergi\": number}, \"status\": \"Sesuai\"|\"Perlu ditinjau\", \"explanation\": string, \"suggestion\": string}. Persentase 0-100 harus mencerminkan kecocokan perilaku terhadap masing-masing rumusan. Jika kategori utama berbeda dari sheet aktif, jelaskan perbedaannya.";
 
         try {
             $response = Http::acceptJson()

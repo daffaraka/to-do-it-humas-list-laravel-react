@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import {
   normalizeDateKey,
+  resolveAnalysisPrimaryCategory,
   type AvicennaWayAnalysis,
 } from "@/lib/avicennaWay";
 
@@ -101,10 +102,12 @@ export function AvicennaWayDateCell({
 
 export function AvicennaWayAiCell({
   value,
+  isAnalyzing = false,
   onAnalyze,
   onClear,
 }: {
   value?: string;
+  isAnalyzing?: boolean;
   onAnalyze: () => void;
   onClear: () => void;
 }) {
@@ -115,28 +118,37 @@ export function AvicennaWayAiCell({
     analysis = null;
   }
 
+  const primaryCategory = resolveAnalysisPrimaryCategory(analysis);
+
   return (
     <div className="min-w-[260px] space-y-2 p-1">
       <button
         type="button"
         onClick={onAnalyze}
-        className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+        disabled={isAnalyzing}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {analysis ? "Analisis ulang" : "Analisis dengan AI"}
+        {isAnalyzing && <Loader2 size={14} className="animate-spin" />}
+        {isAnalyzing
+          ? "Menganalisis..."
+          : analysis
+            ? "Analisis ulang"
+            : "Analisis dengan AI"}
       </button>
       {analysis && (
         <div className="relative rounded-lg border border-indigo-200 bg-indigo-50 p-2 pr-8 text-xs text-slate-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-slate-200">
           <button
             type="button"
             onClick={onClear}
+            disabled={isAnalyzing}
             title="Tutup hasil analisis"
             aria-label="Tutup hasil analisis"
-            className="absolute right-1.5 top-1.5 rounded-md p-1 text-slate-500 transition hover:bg-indigo-100 hover:text-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-white"
+            className="absolute right-1.5 top-1.5 rounded-md p-1 text-slate-500 transition hover:bg-indigo-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-indigo-500/20 dark:hover:text-white"
           >
             <X size={14} />
           </button>
           <div className="font-bold">
-            {analysis.primary_category} · {analysis.status}
+            {primaryCategory || "Kategori tidak terbaca"} · {analysis.status}
           </div>
           <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5">
             {Object.entries(analysis.scores || {}).map(([key, score]) => (

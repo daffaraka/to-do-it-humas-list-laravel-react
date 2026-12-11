@@ -27,11 +27,28 @@ export const DEFAULT_AVICENNA_COLUMNS = [
 ];
 
 export interface AvicennaWayAnalysis {
-  primary_category: string;
+  primaryCategory?: string;
+  primary_category?: string;
   scores: Record<string, number>;
   status: string;
   explanation: string;
   suggestion: string;
+}
+
+export function resolveCategoryParam(value: string | null | undefined): string {
+  if (!value) return AVICENNA_CATEGORIES[0];
+  const normalized = value.trim().toLowerCase();
+  const matched = AVICENNA_CATEGORIES.find(
+    (category) => category.toLowerCase() === normalized,
+  );
+  return matched || AVICENNA_CATEGORIES[0];
+}
+
+export function resolveAnalysisPrimaryCategory(
+  analysis: AvicennaWayAnalysis | null | undefined,
+): string {
+  if (!analysis) return "";
+  return (analysis.primaryCategory || analysis.primary_category || "").trim();
 }
 
 export interface AvicennaWaySheetResponse {
@@ -318,4 +335,42 @@ export function sortSheetDescending(sheet: AvicennaWaySheet): AvicennaWaySheet {
     ...sheet,
     rows: sortRowItemsDescending(sheet.rows, dateIndex),
   };
+}
+
+export function filterSheetRows(
+  rows: AvicennaWayRowItem[],
+  columns: string[],
+  searchQuery: string,
+  dateFilter: string,
+): AvicennaWayRowItem[] {
+  const query = searchQuery.trim().toLowerCase();
+  const normalizedDate = normalizeDateKey(dateFilter);
+  if (!query && !normalizedDate) {
+    return rows;
+  }
+
+  const dateIndex = getColumnIndex(columns, DATE_COLUMN_NAME, 1);
+  const aiIndex = getColumnIndex(columns, AI_COLUMN_NAME, 7);
+  const favoriteIndex = getColumnIndex(columns, FAVORITE_COLUMN_NAME, 6);
+
+  return rows.filter((row) => {
+    if (normalizedDate) {
+      const rowDate = normalizeDateKey(row.cells[dateIndex]);
+      if (rowDate !== normalizedDate) {
+        return false;
+      }
+    }
+
+    if (query) {
+      const matchesText = row.cells.some((cell, index) => {
+        if (index === aiIndex || index === favoriteIndex) return false;
+        return cell.toLowerCase().includes(query);
+      });
+      if (!matchesText) {
+        return false;
+      }
+    }
+
+    return true;
+  });
 }

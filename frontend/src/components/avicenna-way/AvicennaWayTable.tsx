@@ -30,12 +30,14 @@ function AvicennaWayRow({
   displayNumber,
   columns,
   canDelete,
+  isAnalyzing,
   handlers,
 }: {
   row: AvicennaWayRowItem;
   displayNumber: number;
   columns: string[];
   canDelete: boolean;
+  isAnalyzing: boolean;
   handlers: TableHandlers;
 }) {
   const dateColumnIndex = getColumnIndex(columns, DATE_COLUMN_NAME, 1);
@@ -82,6 +84,7 @@ function AvicennaWayRow({
           ) : columnIndex === aiColumnIndex ? (
             <AvicennaWayAiCell
               value={row.cells[columnIndex]}
+              isAnalyzing={isAnalyzing}
               onAnalyze={() => handlers.onAnalyzeRow(row.id)}
               onClear={() => handlers.onClearAnalysis(row.id)}
             />
@@ -115,6 +118,7 @@ function AvicennaWayDateGroupRows({
   columns,
   totalRowCount,
   isCollapsed,
+  analyzingRowIds,
   onToggleCollapse,
   handlers,
 }: {
@@ -122,6 +126,7 @@ function AvicennaWayDateGroupRows({
   columns: string[];
   totalRowCount: number;
   isCollapsed: boolean;
+  analyzingRowIds: Record<string, boolean>;
   onToggleCollapse: () => void;
   handlers: TableHandlers;
 }) {
@@ -177,6 +182,7 @@ function AvicennaWayDateGroupRows({
             displayNumber={rowIndex + 1}
             columns={columns}
             canDelete={totalRowCount > 1}
+            isAnalyzing={Boolean(analyzingRowIds[row.id])}
             handlers={handlers}
           />
         ))}
@@ -187,36 +193,44 @@ function AvicennaWayDateGroupRows({
 export function AvicennaWayTable({
   sheet,
   groups,
+  totalRowCount,
   isLoading,
+  isFiltered = false,
+  analyzingRowIds,
   isGroupCollapsed,
   onToggleGroup,
+  onResetFilters,
   handlers,
 }: {
   sheet: AvicennaWaySheet;
   groups: AvicennaWayDateGroup[];
+  totalRowCount: number;
   isLoading: boolean;
-  isGroupCollapsed: (dateKey: string) => boolean;
-  onToggleGroup: (dateKey: string) => void;
+  isFiltered?: boolean;
+  analyzingRowIds: Record<string, boolean>;
+  isGroupCollapsed: (dateKey: string, groupIndex: number) => boolean;
+  onToggleGroup: (dateKey: string, groupIndex: number) => void;
+  onResetFilters?: () => void;
   handlers: TableHandlers;
 }) {
   return (
     <>
-      <div className="overflow-x-auto">
+      <div className="max-h-[72vh] overflow-auto">
         <table className="min-w-[1100px] w-full border-separate border-spacing-0 border border-borderBase text-sm">
-          <thead>
-            <tr className="bg-bgGlass text-left text-xs font-bold uppercase tracking-wide text-textSecondary">
-              <th className="w-14 border-b border-r border-borderBase px-3 py-3 text-center">
+          <thead className="sticky top-0 z-10 bg-bgSecondary shadow-[0_1px_0_0_var(--border-base)]">
+            <tr className="bg-bgSecondary text-left text-xs font-bold uppercase tracking-wide text-textSecondary">
+              <th className="w-14 border-b border-r border-borderBase bg-bgSecondary px-3 py-3 text-center">
                 No
               </th>
               {sheet.columns.map((column, index) => (
                 <th
                   key={`${column}-${index}`}
-                  className="border-b border-r border-borderBase px-3 py-3 align-middle leading-relaxed"
+                  className="border-b border-r border-borderBase bg-bgSecondary px-3 py-3 align-middle leading-relaxed"
                 >
                   {column}
                 </th>
               ))}
-              <th className="w-14 border-b border-borderBase px-3 py-3" />
+              <th className="w-14 border-b border-borderBase bg-bgSecondary px-3 py-3" />
             </tr>
           </thead>
           {isLoading ? (
@@ -230,15 +244,42 @@ export function AvicennaWayTable({
                 </td>
               </tr>
             </tbody>
+          ) : groups.length === 0 ? (
+            <tbody>
+              <tr>
+                <td
+                  colSpan={sheet.columns.length + 2}
+                  className="p-10 text-center text-textSecondary"
+                >
+                  <div className="space-y-3">
+                    <p>
+                      {isFiltered
+                        ? "Tidak ada baris yang cocok dengan pencarian atau filter tanggal."
+                        : "Belum ada data pada kategori ini."}
+                    </p>
+                    {isFiltered && onResetFilters && (
+                      <button
+                        type="button"
+                        onClick={onResetFilters}
+                        className="rounded-lg border border-borderBase bg-bgPrimary px-3 py-1.5 text-xs font-semibold text-textPrimary transition hover:bg-bgGlass"
+                      >
+                        Reset filter
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            </tbody>
           ) : (
-            groups.map((group) => (
+            groups.map((group, groupIndex) => (
               <AvicennaWayDateGroupRows
                 key={group.dateKey || "__undated__"}
                 group={group}
                 columns={sheet.columns}
-                totalRowCount={sheet.rows.length}
-                isCollapsed={isGroupCollapsed(group.dateKey)}
-                onToggleCollapse={() => onToggleGroup(group.dateKey)}
+                totalRowCount={totalRowCount}
+                isCollapsed={isGroupCollapsed(group.dateKey, groupIndex)}
+                analyzingRowIds={analyzingRowIds}
+                onToggleCollapse={() => onToggleGroup(group.dateKey, groupIndex)}
                 handlers={handlers}
               />
             ))

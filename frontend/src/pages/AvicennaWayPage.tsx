@@ -1,16 +1,32 @@
 import { useRef, useState, type ReactNode } from "react";
 import ExcelJS from "exceljs";
-import { Check, Download, Plus, Save } from "lucide-react";
-import { AVICENNA_CATEGORIES, getTodayIsoDate } from "@/lib/avicennaWay";
+import {
+  AlertCircle,
+  Check,
+  Download,
+  Plus,
+  Save,
+  Search,
+  X,
+} from "lucide-react";
+import {
+  AVICENNA_CATEGORIES,
+  getTodayIsoDate,
+  type AvicennaWayDateGroup,
+  type AvicennaWaySheet,
+} from "@/lib/avicennaWay";
 import { AvicennaWayTable } from "@/components/avicenna-way/AvicennaWayTable";
 import { AvicennaWayFavoriteSummary } from "@/components/avicenna-way/AvicennaWayFavoriteSummary";
 import {
   useAvicennaWaySheets,
   type SaveState,
 } from "@/hooks/useAvicennaWaySheets";
-import type { AvicennaWaySheet } from "@/lib/avicennaWay";
 
-async function downloadAvicennaWorkbook(sheets: Record<string, AvicennaWaySheet>) {
+const DEFAULT_OPEN_DATE_GROUPS = 3;
+
+async function downloadAvicennaWorkbook(
+  sheets: Record<string, AvicennaWaySheet>,
+) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "TimePro";
   workbook.created = new Date();
@@ -24,41 +40,81 @@ async function downloadAvicennaWorkbook(sheets: Record<string, AvicennaWaySheet>
     const title = worksheet.getCell(1, 1);
     title.value = `Avicenna Way - ${category}`;
     title.font = { bold: true, size: 16, color: { argb: "FFFFFFFF" } };
-    title.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+    title.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF4F46E5" },
+    };
     title.alignment = { vertical: "middle", horizontal: "left" };
     worksheet.getRow(1).height = 28;
     worksheet.mergeCells(2, 1, 2, columns.length);
     worksheet.getCell(2, 1).value = "Data penilaian perilaku Avicenna Way";
-    worksheet.getCell(2, 1).font = { italic: true, color: { argb: "FF64748B" } };
+    worksheet.getCell(2, 1).font = {
+      italic: true,
+      color: { argb: "FF64748B" },
+    };
 
     const header = worksheet.addRow(columns);
     header.height = 32;
     header.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF6366F1" } };
-      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-      cell.border = { bottom: { style: "thin", color: { argb: "FFD1D5DB" } } };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF6366F1" },
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: "center",
+        wrapText: true,
+      };
+      cell.border = {
+        bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+      };
     });
 
     (source?.rows || []).forEach((row) => {
       const exportCells = row.cells.map((value, index) => {
         if (columns[index] !== "Fasilitator") return value;
         const normalized = String(value || "").trim().toLowerCase();
-        return ["true", "1", "ya", "yes", "✓", "✔"].includes(normalized) ? "✓" : normalized === "false" || normalized === "0" || normalized === "tidak" || normalized === "no" ? "" : value;
+        return ["true", "1", "ya", "yes", "✓", "✔"].includes(normalized)
+          ? "✓"
+          : normalized === "false" ||
+              normalized === "0" ||
+              normalized === "tidak" ||
+              normalized === "no"
+            ? ""
+            : value;
       });
       const excelRow = worksheet.addRow(exportCells);
       excelRow.alignment = { vertical: "top", wrapText: true };
       excelRow.eachCell((cell) => {
-        cell.border = { bottom: { style: "hair", color: { argb: "FFE2E8F0" } } };
+        cell.border = {
+          bottom: { style: "hair", color: { argb: "FFE2E8F0" } },
+        };
       });
       if (excelRow.number % 2 === 0) {
-        excelRow.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } }; });
+        excelRow.eachCell((cell) => {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FFF8FAFC" },
+          };
+        });
       }
     });
 
-    worksheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: Math.max(3, worksheet.rowCount), column: columns.length } };
+    worksheet.autoFilter = {
+      from: { row: 3, column: 1 },
+      to: { row: Math.max(3, worksheet.rowCount), column: columns.length },
+    };
     worksheet.columns.forEach((column, index) => {
-      const longest = Math.max(columns[index]?.length || 0, ...((source?.rows || []).map((row) => String(row.cells[index] || "").length).slice(0, 100)));
+      const longest = Math.max(
+        columns[index]?.length || 0,
+        ...(source?.rows || [])
+          .map((row) => String(row.cells[index] || "").length)
+          .slice(0, 100),
+      );
       column.width = Math.min(45, Math.max(14, longest + 2));
     });
     const dateIndex = columns.indexOf("Tanggal");
@@ -66,7 +122,9 @@ async function downloadAvicennaWorkbook(sheets: Record<string, AvicennaWaySheet>
   });
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -75,60 +133,130 @@ async function downloadAvicennaWorkbook(sheets: Record<string, AvicennaWaySheet>
   URL.revokeObjectURL(url);
 }
 
-function AvicennaWayBanner({ saveState }: { saveState: SaveState }) {
-  const statusLabel =
-    saveState === "saving"
-      ? "Menyimpan..."
-      : saveState === "error"
-        ? "Gagal menyimpan"
-        : saveState === "saved"
-          ? "Tersimpan otomatis"
-          : "Siap diedit";
+function getSaveStatusMeta(saveState: SaveState) {
+  if (saveState === "saving") {
+    return {
+      label: "Menyimpan...",
+      tone: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+    };
+  }
+  if (saveState === "error") {
+    return {
+      label: "Gagal menyimpan",
+      tone: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300",
+    };
+  }
+  if (saveState === "saved") {
+    return {
+      label: "Tersimpan otomatis",
+      tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300",
+    };
+  }
+  return {
+    label: "Siap diedit",
+    tone: "border-borderBase bg-bgPrimary text-textSecondary",
+  };
+}
 
+function SaveStatusBadge({ saveState }: { saveState: SaveState }) {
+  const { label, tone } = getSaveStatusMeta(saveState);
+  return (
+    <div
+      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${tone}`}
+    >
+      {saveState === "saving" ? (
+        <Save size={14} className="animate-pulse" />
+      ) : saveState === "error" ? (
+        <AlertCircle size={14} />
+      ) : (
+        <Check size={14} />
+      )}
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function AvicennaWayBanner() {
   return (
     <section className="rounded-3xl bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 p-6 text-white shadow-xl sm:p-8">
-      <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <div className="mb-2 text-xs font-bold uppercase tracking-[0.25em] text-white/70">
             Dashboard Project
           </div>
           <h1 className="text-3xl font-bold sm:text-4xl">Avicenna Ways</h1>
           <p className="mt-2 max-w-2xl text-sm text-white/80">
-            Dokumentasikan perilaku, indikator, dan bukti penerapan nilai Avicenna secara kolaboratif.
+            Dokumentasikan perilaku, indikator, dan bukti penerapan nilai
+            Avicenna secara kolaboratif.
           </p>
-        </div>
-        <div className="flex items-center gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm">
-          {saveState === "saving" ? (
-            <Save size={16} className="animate-pulse" />
-          ) : (
-            <Check size={16} />
-          )}
-          {statusLabel}
         </div>
       </div>
     </section>
   );
 }
 
-function useCollapsedDateGroups(category: string) {
-  const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
+function useCollapsedDateGroups(
+  category: string,
+  groups: AvicennaWayDateGroup[],
+  forceExpandAll: boolean,
+) {
+  const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>(
+    {},
+  );
 
-  const isGroupCollapsed = (dateKey: string) =>
-    Boolean(collapsedDates[`${category}:${dateKey}`]);
-
-  const toggleGroup = (dateKey: string) => {
+  const isGroupCollapsed = (dateKey: string, groupIndex: number) => {
+    if (forceExpandAll) return false;
     const key = `${category}:${dateKey}`;
-    setCollapsedDates((current) => ({ ...current, [key]: !current[key] }));
+    if (key in collapsedDates) {
+      return Boolean(collapsedDates[key]);
+    }
+    return groupIndex >= DEFAULT_OPEN_DATE_GROUPS;
+  };
+
+  const toggleGroup = (dateKey: string, groupIndex: number) => {
+    const key = `${category}:${dateKey}`;
+    const currentlyCollapsed = isGroupCollapsed(dateKey, groupIndex);
+    setCollapsedDates((current) => ({
+      ...current,
+      [key]: !currentlyCollapsed,
+    }));
   };
 
   const expandGroup = (dateKey: string) => {
     const key = `${category}:${dateKey}`;
-    setCollapsedDates((current) =>
-      current[key] ? { ...current, [key]: false } : current,
-    );
+    setCollapsedDates((current) => ({ ...current, [key]: false }));
   };
 
-  return { isGroupCollapsed, toggleGroup, expandGroup };
+  const expandAllGroups = () => {
+    setCollapsedDates((current) => {
+      const next = { ...current };
+      groups.forEach((group) => {
+        next[`${category}:${group.dateKey}`] = false;
+      });
+      return next;
+    });
+  };
+
+  const resetGroupCollapse = () => {
+    setCollapsedDates((current) => {
+      const next = { ...current };
+      const prefix = `${category}:`;
+      Object.keys(next).forEach((key) => {
+        if (key.startsWith(prefix)) {
+          delete next[key];
+        }
+      });
+      return next;
+    });
+  };
+
+  return {
+    isGroupCollapsed,
+    toggleGroup,
+    expandGroup,
+    expandAllGroups,
+    resetGroupCollapse,
+  };
 }
 
 function AvicennaWayCategoryTabs({
@@ -179,6 +307,106 @@ function AvicennaWayCategoryTabs({
   );
 }
 
+function AvicennaWayFilterBar({
+  searchQuery,
+  onSearchChange,
+  dateFilter,
+  onDateFilterChange,
+  isFiltered,
+  onResetFilters,
+  visibleRowCount,
+  totalRowCount,
+  groupCount,
+  onExpandAll,
+  onResetCollapse,
+}: {
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  dateFilter: string;
+  onDateFilterChange: (value: string) => void;
+  isFiltered: boolean;
+  onResetFilters: () => void;
+  visibleRowCount: number;
+  totalRowCount: number;
+  groupCount: number;
+  onExpandAll: () => void;
+  onResetCollapse: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-borderBase bg-bgSecondary px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1 sm:max-w-xs">
+          <Search
+            size={15}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Cari nama, perilaku, atau catatan..."
+            className="w-full rounded-lg border border-borderBase bg-bgPrimary py-2 pl-9 pr-8 text-sm text-textPrimary outline-none transition focus:border-indigo-400"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange("")}
+              aria-label="Hapus pencarian"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-textSecondary hover:text-textPrimary"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(event) => onDateFilterChange(event.target.value)}
+            aria-label="Filter tanggal"
+            className="rounded-lg border border-borderBase bg-bgPrimary px-3 py-2 text-sm text-textPrimary outline-none transition focus:border-indigo-400"
+          />
+          {isFiltered && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="rounded-lg border border-borderBase px-2.5 py-2 text-xs font-semibold text-textSecondary transition hover:bg-bgGlass hover:text-textPrimary"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-textSecondary lg:justify-end">
+        <span>
+          {isFiltered
+            ? `Menampilkan ${visibleRowCount} dari ${totalRowCount} baris`
+            : `${totalRowCount} baris · ${groupCount} tanggal (${Math.min(DEFAULT_OPEN_DATE_GROUPS, groupCount)} terbaru terbuka)`}
+        </span>
+        {!isFiltered && groupCount > DEFAULT_OPEN_DATE_GROUPS && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onExpandAll}
+              className="rounded-md border border-borderBase px-2.5 py-1 font-semibold text-textPrimary transition hover:bg-bgGlass"
+            >
+              Buka semua
+            </button>
+            <button
+              type="button"
+              onClick={onResetCollapse}
+              className="rounded-md border border-borderBase px-2.5 py-1 font-semibold text-textSecondary transition hover:bg-bgGlass hover:text-textPrimary"
+            >
+              Ringkas lama
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AvicennaWayPage() {
   const {
     activeCategory,
@@ -188,7 +416,18 @@ export default function AvicennaWayPage() {
     saveState,
     sheet,
     dateGroups,
+    totalRowCount,
+    visibleRowCount,
+    searchQuery,
+    setSearchQuery,
+    dateFilter,
+    setDateFilter,
+    isFiltered,
+    resetFilters,
     favoriteSummary,
+    analyzingRowIds,
+    actionError,
+    dismissActionError,
     setCell,
     handleDateFocusStart,
     handleDateFocusEnd,
@@ -197,8 +436,13 @@ export default function AvicennaWayPage() {
     clearAnalysis,
     analyzeRow,
   } = useAvicennaWaySheets();
-  const { isGroupCollapsed, toggleGroup, expandGroup } =
-    useCollapsedDateGroups(activeCategory);
+  const {
+    isGroupCollapsed,
+    toggleGroup,
+    expandGroup,
+    expandAllGroups,
+    resetGroupCollapse,
+  } = useCollapsedDateGroups(activeCategory, dateGroups, isFiltered);
   const sheetSectionRef = useRef<HTMLElement>(null);
 
   const handleAddRow = (defaultDate = getTodayIsoDate()) => {
@@ -217,19 +461,39 @@ export default function AvicennaWayPage() {
   return (
     <div className="flex-1 overflow-y-auto bg-bgPrimary p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-[1920px] space-y-5">
-        <AvicennaWayBanner saveState={saveState} />
+        <AvicennaWayBanner />
 
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderBase bg-bgSecondary/95 px-3.5 py-2.5 shadow-sm backdrop-blur-sm">
+          <SaveStatusBadge saveState={saveState} />
           <button
             type="button"
-            onClick={() => addRow()}
+            onClick={() => void downloadAvicennaWorkbook(sheets)}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-600 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400"
           >
-            <Plus size={16} /> Tambah baris (Hari ini)
+            <Download size={16} /> Download Excel
           </button>
-          <button type="button" onClick={() => void downloadAvicennaWorkbook(sheets)} disabled={isLoading} className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm font-semibold text-emerald-600 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400"><Download size={16} /> Download Excel</button>
         </div>
+
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle size={16} className="shrink-0" />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissActionError}
+              aria-label="Tutup pesan error"
+              className="rounded-md p-1 transition hover:bg-red-500/20"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
 
         <section
           ref={sheetSectionRef}
@@ -251,12 +515,30 @@ export default function AvicennaWayPage() {
             }
           />
 
+          <AvicennaWayFilterBar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            dateFilter={dateFilter}
+            onDateFilterChange={setDateFilter}
+            isFiltered={isFiltered}
+            onResetFilters={resetFilters}
+            visibleRowCount={visibleRowCount}
+            totalRowCount={totalRowCount}
+            groupCount={dateGroups.length}
+            onExpandAll={expandAllGroups}
+            onResetCollapse={resetGroupCollapse}
+          />
+
           <AvicennaWayTable
             sheet={sheet}
             groups={dateGroups}
+            totalRowCount={totalRowCount}
             isLoading={isLoading}
+            isFiltered={isFiltered}
+            analyzingRowIds={analyzingRowIds}
             isGroupCollapsed={isGroupCollapsed}
             onToggleGroup={toggleGroup}
+            onResetFilters={resetFilters}
             handlers={{
               onSetCell: setCell,
               onDateFocusStart: handleDateFocusStart,
@@ -278,7 +560,9 @@ export default function AvicennaWayPage() {
         </section>
 
         <p className="text-xs text-textSecondary">
-          Baris dikelompokkan dan diurutkan otomatis dari tanggal terbaru ke terlama. Perubahan disimpan otomatis sekitar 0,65 detik setelah selesai mengetik.
+          Baris dikelompokkan dan diurutkan otomatis dari tanggal terbaru ke
+          terlama. Perubahan disimpan otomatis sekitar 0,65 detik setelah
+          selesai mengetik.
         </p>
       </div>
     </div>
