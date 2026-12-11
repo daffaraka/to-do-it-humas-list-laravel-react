@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { Header } from "@/components/Header";
 import { useKanban } from "@/store/kanbanStore";
 import { useAuthStore } from "@/store/authStore";
+import { useShallow } from "zustand/react/shallow";
 import { Login } from "@/pages_old/Login";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 
@@ -11,21 +12,31 @@ function useScrollRestoration() {
   const scrollPositions = useRef<Record<string, number>>({});
 
   useEffect(() => {
+    let rafId: number | null = null;
     const handleScroll = (e: Event) => {
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
       if (
-        target &&
-        target.classList &&
-        (target.classList.contains("overflow-y-auto") ||
-          target.classList.contains("overflow-auto"))
+        !target ||
+        !target.classList ||
+        (!target.classList.contains("overflow-y-auto") &&
+          !target.classList.contains("overflow-auto"))
       ) {
+        return;
+      }
+
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
         if (target.clientHeight > 300) {
           scrollPositions.current[location.pathname] = target.scrollTop;
         }
-      }
+      });
     };
-    window.addEventListener("scroll", handleScroll, true);
-    return () => window.removeEventListener("scroll", handleScroll, true);
+    window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", handleScroll, { capture: true });
+    };
   }, [location.pathname]);
 
   useEffect(() => {
@@ -51,8 +62,14 @@ function useScrollRestoration() {
 
 export default function ClientLayout() {
   useScrollRestoration();
-  const { isDarkMode, fetchDepartments, fetchLabels } = useKanban();
-  const { token } = useAuthStore();
+  const { isDarkMode, fetchDepartments, fetchLabels } = useKanban(
+    useShallow((state) => ({
+      isDarkMode: state.isDarkMode,
+      fetchDepartments: state.fetchDepartments,
+      fetchLabels: state.fetchLabels,
+    })),
+  );
+  const token = useAuthStore((state) => state.token);
   const [mounted, setMounted] = useState(false);
   const location = useLocation();
 
@@ -70,7 +87,10 @@ export default function ClientLayout() {
     };
 
     const baseTitle = "Portal Humas & Jaringan";
-    document.title = titles[location.pathname] || baseTitle;
+    const resolvedTitle = location.pathname.startsWith("/kpi/")
+      ? titles["/kpi"]
+      : titles[location.pathname];
+    document.title = resolvedTitle || baseTitle;
   }, [location.pathname]);
 
   useEffect(() => {

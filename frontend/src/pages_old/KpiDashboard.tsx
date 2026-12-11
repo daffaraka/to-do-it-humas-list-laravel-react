@@ -26,7 +26,8 @@ import { differenceInDays, startOfDay, format } from "date-fns";
 import { id as dateFnsIdLocale } from "date-fns/locale";
 
 import { useAuthStore } from "../store/authStore";
-import api from "../lib/api";
+import { cachedGet } from "../lib/api";
+import { useShallow } from "zustand/react/shallow";
 import { ProgramKerjaBoard } from "../components/ProgramKerjaBoard";
 import { KpiModal } from "../components/modal/KpiModal";
 import { BoardModal } from "../components/modal/BoardModal";
@@ -35,6 +36,7 @@ import { DashboardFilter } from "../components/DashboardFilter";
 interface KpiDashboardProps {
   viewType?: "all" | "me";
   initialDepartmentId?: string;
+  onDepartmentChange?: (departmentId: string) => void;
 }
 
 import { getDaysRemaining } from "../lib/utils";
@@ -42,12 +44,32 @@ import { getDaysRemaining } from "../lib/utils";
 export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   viewType = "me",
   initialDepartmentId = "all",
+  onDepartmentChange,
 }) => {
   const { kpis, fetchKpis, createKpi, updateKpi, deleteKpi, isLoading } =
-    useKpiStore();
-  const { user } = useAuthStore();
+    useKpiStore(
+      useShallow((state) => ({
+        kpis: state.kpis,
+        fetchKpis: state.fetchKpis,
+        createKpi: state.createKpi,
+        updateKpi: state.updateKpi,
+        deleteKpi: state.deleteKpi,
+        isLoading: state.isLoading,
+      })),
+    );
+  const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role?.name?.toLowerCase() === "admin";
-  const { boards, fetchBoards } = useKanban();
+  const { boards, fetchBoards, createBoard, deleteBoard, updateBoard, departments, fetchDepartments } = useKanban(
+    useShallow((state) => ({
+      boards: state.boards,
+      fetchBoards: state.fetchBoards,
+      createBoard: state.createBoard,
+      deleteBoard: state.deleteBoard,
+      updateBoard: state.updateBoard,
+      departments: state.departments,
+      fetchDepartments: state.fetchDepartments,
+    })),
+  );
   const navigate = useNavigate();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -92,8 +114,6 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   >(null);
   const [kategoriPrograms, setKategoriPrograms] = useState<any[]>([]);
   const [isKpiDropdownOpen, setIsKpiDropdownOpen] = useState(false);
-  const { createBoard, deleteBoard, updateBoard } = useKanban();
-  const { departments, fetchDepartments } = useKanban();
   const [mounted, setMounted] = useState(false);
   const [filterDepartment, setFilterDepartment] = useState<string>(initialDepartmentId);
   const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
@@ -133,16 +153,23 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   }, [independentBoards, users]);
 
   useEffect(() => {
+    setFilterDepartment(initialDepartmentId);
+  }, [initialDepartmentId]);
+
+  const handleDepartmentChange = (departmentId: string) => {
+    setFilterDepartment(departmentId);
+    onDepartmentChange?.(departmentId);
+  };
+
+  useEffect(() => {
     setMounted(true);
     fetchKpis();
     fetchBoards();
     fetchDepartments();
-    api
-      .get("/users")
+    cachedGet<any[]>("/users")
       .then((res) => setUsers(res.data))
       .catch(console.error);
-    api
-      .get("/kategori-program-kerja")
+    cachedGet<any[]>("/kategori-program-kerja")
       .then((res) => setKategoriPrograms(res.data))
       .catch(console.error);
   }, [fetchKpis, fetchBoards, fetchDepartments]);
@@ -309,7 +336,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         filterDepartment={filterDepartment}
-        setFilterDepartment={setFilterDepartment}
+        setFilterDepartment={handleDepartmentChange}
         isDeptDropdownOpen={isDeptDropdownOpen}
         setIsDeptDropdownOpen={setIsDeptDropdownOpen}
         searchKpi={searchKpi}

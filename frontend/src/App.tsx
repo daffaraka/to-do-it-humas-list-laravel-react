@@ -46,6 +46,14 @@ function App() {
             }
           />
           <Route
+            path="/kpi/:departmentId"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <KpiPage />
+              </Suspense>
+            }
+          />
+          <Route
             path="/avicenna-way"
             element={
               <Suspense fallback={<PageLoader />}>
