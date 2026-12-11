@@ -23,6 +23,7 @@ import { AVAILABLE_LABELS } from "../types";
 import { useKanban } from "../store/kanbanStore";
 import { useAuthStore } from "../store/authStore";
 import { useNotificationStore } from "../store/notificationStore";
+import { useShallow } from "zustand/react/shallow";
 import { ExportTimelineButton } from "./export-timeline/ExportTimelineButton";
 
 export function Header() {
@@ -39,17 +40,40 @@ export function Header() {
     setActiveBoardId,
     boards,
     departments,
-  } = useKanban();
+  } = useKanban(
+    useShallow((state) => ({
+      filterLabel: state.filterLabel,
+      setFilterLabel: state.setFilterLabel,
+      activeDepartment: state.activeDepartment,
+      setActiveDepartment: state.setActiveDepartment,
+      viewMode: state.viewMode,
+      setViewMode: state.setViewMode,
+      isDarkMode: state.isDarkMode,
+      toggleDarkMode: state.toggleDarkMode,
+      activeBoardId: state.activeBoardId,
+      setActiveBoardId: state.setActiveBoardId,
+      boards: state.boards,
+      departments: state.departments,
+    })),
+  );
   const activeBoard = boards.find((b) => b.id === activeBoardId);
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role?.name?.toLowerCase() === "admin";
   const { pathname, search } = useLocation();
+  const isKpiRoute = pathname === "/kpi" || pathname.startsWith("/kpi/");
   const navigate = useNavigate();
   const isMasterData = pathname === "/master";
 
   const { notifications, unreadCount, fetchNotifications, markAsRead } =
-    useNotificationStore();
+    useNotificationStore(
+      useShallow((state) => ({
+        notifications: state.notifications,
+        unreadCount: state.unreadCount,
+        fetchNotifications: state.fetchNotifications,
+        markAsRead: state.markAsRead,
+      })),
+    );
   const [showNotifications, setShowNotifications] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCalendarMenuOpen, setIsCalendarMenuOpen] = useState(false);
@@ -64,10 +88,19 @@ export function Header() {
     setIsProjectMenuOpen(false);
   }, [pathname, search]);
 
+  const isDevEnvironment =
+    import.meta.env.DEV ||
+    (typeof window !== "undefined" &&
+      ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname));
+
   return (
     <header
       id="main-header"
-      className="sticky top-0 shrink-0 bg-bgSecondary border-b border-borderBase z-40 flex flex-col transition-colors duration-300 [isolation:isolate]"
+      className={`sticky top-0 shrink-0 z-40 flex flex-col transition-colors duration-300 [isolation:isolate] ${
+        isDevEnvironment
+          ? "bg-amber-200 dark:bg-amber-900/90 border-b-2 border-amber-500 dark:border-amber-400"
+          : "bg-bgSecondary border-b border-borderBase"
+      }`}
     >
       {/* Main Nav */}
       <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-2 sm:gap-4">
@@ -80,10 +113,21 @@ export function Header() {
         </button>
 
         {/* Logo */}
-        <div className="flex items-center gap-4 flex-1 md:flex-none md:min-w-[200px]">
-          <h1 className="text-lg sm:text-xl font-bold bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent truncate">
+        <div className="flex items-center gap-2.5 flex-1 md:flex-none md:min-w-[200px]">
+          <h1
+            className={`text-lg sm:text-xl font-bold bg-clip-text text-transparent truncate ${
+              isDevEnvironment
+                ? "bg-gradient-to-r from-indigo-700 to-purple-700 dark:from-amber-200 dark:to-yellow-300"
+                : "bg-gradient-to-r from-indigo-400 to-purple-400"
+            }`}
+          >
             TimePro IT & Branding
           </h1>
+          {isDevEnvironment && (
+            <span className="shrink-0 rounded-md bg-amber-600 dark:bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white dark:text-amber-950">
+              DEV
+            </span>
+          )}
         </div>
 
         {/* Main Tabs (Tasks / Master Data / KPI / Jobs) */}
@@ -98,7 +142,7 @@ export function Header() {
           <button
             type="button"
             onClick={() => setIsProjectMenuOpen((open) => !open)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/kpi" || pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${isKpiRoute || pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
             title="Menu Dashboard Project"
           >
             Dashboard Project
@@ -243,16 +287,28 @@ export function Header() {
       </div>
 
       {isProjectMenuOpen && (
-        <div className="hidden md:block border-t border-borderBase bg-bgSecondary px-4 py-2 shadow-sm">
+        <div
+          className={`hidden md:block border-t px-4 py-2 shadow-sm ${
+            isDevEnvironment
+              ? "border-amber-400/60 bg-amber-100/95 dark:border-amber-500/40 dark:bg-amber-950/95"
+              : "border-borderBase bg-bgSecondary"
+          }`}
+        >
           <div className="mx-auto flex max-w-4xl items-center justify-center gap-2">
-            <Link to="/kpi" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/kpi" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
+            <Link to="/kpi" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
             <Link to="/avicenna-way" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat Avicenna Way</Link>
           </div>
         </div>
       )}
 
       {isCalendarMenuOpen && (
-        <div className="hidden md:block border-t border-borderBase bg-bgSecondary px-4 py-2 shadow-sm">
+        <div
+          className={`hidden md:block border-t px-4 py-2 shadow-sm ${
+            isDevEnvironment
+              ? "border-amber-400/60 bg-amber-100/95 dark:border-amber-500/40 dark:bg-amber-950/95"
+              : "border-borderBase bg-bgSecondary"
+          }`}
+        >
           <div className="mx-auto flex max-w-4xl items-center justify-center gap-2">
             <Link to="/calendar" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/calendar" && !search ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Kerja</Link>
             <Link to="/calendar?type=publikasi" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/calendar" && search === "?type=publikasi" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Publikasi</Link>
@@ -263,7 +319,13 @@ export function Header() {
 
       {/* Mobile Nav Menu */}
       {isMobileMenuOpen && (
-        <div className="md:hidden border-t border-borderBase bg-bgSecondary/95 backdrop-blur-md px-4 py-3 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+        <div
+          className={`md:hidden border-t backdrop-blur-md px-4 py-3 flex flex-col gap-2 max-h-[60vh] overflow-y-auto ${
+            isDevEnvironment
+              ? "border-amber-400/60 bg-amber-100/95 dark:border-amber-500/40 dark:bg-amber-950/95"
+              : "border-borderBase bg-bgSecondary/95"
+          }`}
+        >
           <Link
             to="/penilaian?view=department"
             onClick={() => setIsMobileMenuOpen(false)}
@@ -272,12 +334,12 @@ export function Header() {
             Dashboard Penilaian
           </Link>
           <div className="rounded-xl border border-borderBase/70 bg-bgGlass/30 p-1">
-            <button type="button" onClick={() => setIsProjectMenuOpen((open) => !open)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold ${pathname === "/kpi" || pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:textTextPrimary hover:bg-bgGlass/50"}`}>
+            <button type="button" onClick={() => setIsProjectMenuOpen((open) => !open)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold ${isKpiRoute || pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:textTextPrimary hover:bg-bgGlass/50"}`}>
               <span>Dashboard Project</span>
               <ChevronDown size={14} className={`transition-transform ${isProjectMenuOpen ? "rotate-180" : ""}`} />
             </button>
             {isProjectMenuOpen && <div className="mt-1 flex flex-col gap-1 border-t border-borderBase/50 pt-1">
-              <Link to="/kpi" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/kpi" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
+              <Link to="/kpi" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
               <Link to="/avicenna-way" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat Avicenna Way</Link>
             </div>}
           </div>
