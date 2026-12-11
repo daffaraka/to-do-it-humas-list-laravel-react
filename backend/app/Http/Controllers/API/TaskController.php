@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use App\Support\DepartmentVisibility;
 use App\Support\ResponseCache;
@@ -21,12 +22,15 @@ class TaskController extends Controller
             return response()->json($this->paginatedIndex($request, $user));
         }
 
+        $isAssessmentMode = $request->input('mode') === 'assessment';
+
         $cacheSuffix = 'tasks:' . md5(json_encode([
             'start_date' => $request->input('start_date'),
             'end_date' => $request->input('end_date'),
             'boardId' => $request->input('boardId'),
             'department_scope' => $request->boolean('department_scope'),
             'compact' => $request->boolean('compact'),
+            'mode' => $isAssessmentMode ? 'assessment' : 'full',
         ]));
 
         $payload = ResponseCache::rememberForVisibility(
@@ -34,7 +38,7 @@ class TaskController extends Controller
             $user,
             $cacheSuffix,
             60,
-            function () use ($request, $user): array {
+            function () use ($request, $user, $isAssessmentMode): array {
                 if ($request->has('start_date') && $request->has('end_date')) {
                     // Lightweight eager loading for Calendar — only columns needed by frontend
                     $query = Task::without(['taskWeight'])
@@ -59,6 +63,21 @@ class TaskController extends Controller
                             ->orWhereBetween('request_date', [$request->start_date, $request->end_date])
                             ->orWhereNotNull('recurrence');
                     });
+                } elseif ($isAssessmentMode) {
+                    // Minimal payload for Assessment & Preview Raport (board metadata comes from /boards)
+                    $query = Task::select([
+                        'id',
+                        'title',
+                        'pic_id',
+                        'board_id',
+                        'request_date',
+                        'due_date',
+                        'end_date',
+                        'recurrence',
+                        'recurrence_statuses',
+                        'column_id',
+                        'priority',
+                    ]);
                 } elseif ($request->boolean('compact')) {
                     // Compact payload for View Jobs & Assessment screens (no descriptions, attachments, histories, comments)
                     $query = Task::with([
@@ -108,6 +127,21 @@ class TaskController extends Controller
                     $query->whereIn('department_id', $visibleDepartmentIds);
                 }
 
+                if ($isAssessmentMode) {
+                    $tasks = $query->get();
+                    $taskIds = $tasks->pluck('id')->all();
+                    $collaboratorsByTask = $taskIds !== []
+                        ? DB::table('task_user')
+                            ->whereIn('task_id', $taskIds)
+                            ->get(['task_id', 'user_id'])
+                            ->groupBy('task_id')
+                            ->map(fn (Collection $rows): array => $rows->pluck('user_id')->values()->all())
+                            ->all()
+                        : [];
+
+                    return $this->serializeAssessmentTasks($tasks, $collaboratorsByTask);
+                }
+
                 $tasks = $query->orderBy('position')->get();
 
                 if ($request->has('start_date') || $request->boolean('compact')) {
@@ -119,6 +153,33 @@ class TaskController extends Controller
         );
 
         return response()->json($payload);
+    }
+
+    /**
+     * Format tasks for assessment mode without redundant relations, unused fields, or null values.
+     *
+     * @param  Collection<int, Task>  $tasks
+     * @param  array<string, list<string>>  $collaboratorsByTask
+     * @return list<array<string, mixed>>
+     */
+    private function serializeAssessmentTasks(Collection $tasks, array $collaboratorsByTask): array
+    {
+        return $tasks->map(function (Task $task) use ($collaboratorsByTask): array {
+            $task->setAppends(['recurrence_count']);
+            $task->makeHidden(['request_date', 'recurrence']);
+
+            $item = array_filter(
+                $task->toArray(),
+                static fn (mixed $value): bool => $value !== null,
+            );
+
+            $collaboratorIds = $collaboratorsByTask[$task->id] ?? [];
+            if ($collaboratorIds !== []) {
+                $item['collaborator_ids'] = $collaboratorIds;
+            }
+
+            return $item;
+        })->values()->all();
     }
 
     private function paginatedIndex(Request $request, User $user): array

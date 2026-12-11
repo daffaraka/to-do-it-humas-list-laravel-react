@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use App\Support\DepartmentVisibility;
 use App\Support\ResponseCache;
@@ -12,17 +13,53 @@ class UserController extends Controller
 {
     public function index(Request $request) {
         $departmentScope = $request->boolean('department_scope') ? '1' : '0';
+        $mode = $request->input('mode') === 'assessment' ? 'assessment' : 'full';
+        $user = $request->user();
+        $namespace = ($mode === 'assessment' && $request->boolean('department_scope'))
+            ? ResponseCache::NS_WORKSPACE
+            : ResponseCache::NS_MASTER;
 
         $users = ResponseCache::rememberForVisibility(
-            ResponseCache::NS_MASTER,
-            $request->user(),
-            "users:{$departmentScope}",
+            $namespace,
+            $user,
+            "users:{$departmentScope}:{$mode}",
             60,
-            function () use ($request): array {
-                $query = User::with(['role.viewDepartments:id,name', 'department']);
-                $query = $request->boolean('department_scope')
-                    ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
-                    : DepartmentVisibility::apply($query, $request->user());
+            function () use ($request, $user, $mode): array {
+                $query = $mode === 'assessment'
+                    ? User::with(['role:id,name', 'department:id,name'])
+                        ->select(['id', 'name', 'email', 'role_id', 'department_id'])
+                    : User::with(['role.viewDepartments:id,name', 'department']);
+
+                if ($request->boolean('department_scope')) {
+                    if ($mode === 'assessment') {
+                        $visibleDepartmentIds = DepartmentVisibility::ids($user);
+                        if ($visibleDepartmentIds !== null) {
+                            $visibleBoardIds = DepartmentVisibility::visibleBoardIds($user) ?? [];
+                            $collaboratorIds = DB::table('task_user')
+                                ->join('tasks', 'tasks.id', '=', 'task_user.task_id')
+                                ->where(function ($taskQuery) use ($visibleDepartmentIds, $visibleBoardIds) {
+                                    $taskQuery->whereIn('tasks.department_id', $visibleDepartmentIds);
+                                    if ($visibleBoardIds !== []) {
+                                        $taskQuery->orWhereIn('tasks.board_id', $visibleBoardIds);
+                                    }
+                                })
+                                ->distinct()
+                                ->pluck('task_user.user_id')
+                                ->all();
+
+                            $query->where(function ($userQuery) use ($visibleDepartmentIds, $collaboratorIds) {
+                                $userQuery->whereIn('department_id', $visibleDepartmentIds);
+                                if ($collaboratorIds !== []) {
+                                    $userQuery->orWhereIn('id', $collaboratorIds);
+                                }
+                            });
+                        }
+                    } else {
+                        $query = DepartmentVisibility::applyDepartmentAssessment($query, $user);
+                    }
+                } else {
+                    $query = DepartmentVisibility::apply($query, $user);
+                }
 
                 return $query->get()->toArray();
             },
