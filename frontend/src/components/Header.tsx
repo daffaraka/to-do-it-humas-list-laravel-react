@@ -295,8 +295,8 @@ export function Header() {
           }`}
         >
           <div className="mx-auto flex max-w-4xl items-center justify-center gap-2">
-            <Link to="/kpi" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
-            <Link to="/avicenna-way" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat Avicenna Way</Link>
+            <Link to="/kpi" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Lihat WIG</Link>
+            <Link to="/avicenna-way" onClick={() => setIsProjectMenuOpen(false)} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Avicenna Way</Link>
           </div>
         </div>
       )}
@@ -339,8 +339,8 @@ export function Header() {
               <ChevronDown size={14} className={`transition-transform ${isProjectMenuOpen ? "rotate-180" : ""}`} />
             </button>
             {isProjectMenuOpen && <div className="mt-1 flex flex-col gap-1 border-t border-borderBase/50 pt-1">
-              <Link to="/kpi" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat WIG atau Program Kerja</Link>
-              <Link to="/avicenna-way" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Buat Avicenna Way</Link>
+              <Link to="/kpi" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isKpiRoute ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Lihat WIG</Link>
+              <Link to="/avicenna-way" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Avicenna Way</Link>
             </div>}
           </div>
           <Link
