@@ -4,29 +4,60 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Board;
+use App\Models\Kpi;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 
 class BoardController extends Controller
 {
     public function index(Request $request) {
-        $query = Board::with(['tasks.collaborators.department', 'user', 'department', 'kategoriProgram', 'kpi']);
-        if ($request->boolean('department_scope')) {
-            // Some WIG boards do not have their own department_id. Their
-            // department is inherited from the linked Main Project/KPI.
-            $visibleDepartmentIds = DepartmentVisibility::ids($request->user());
-            if ($visibleDepartmentIds !== null) {
-                $query->where(function ($boardQuery) use ($visibleDepartmentIds) {
-                    $boardQuery
-                        ->whereIn('department_id', $visibleDepartmentIds)
-                        ->orWhereHas('kpi', fn ($kpiQuery) => $kpiQuery->whereIn('department_id', $visibleDepartmentIds));
+        $user = $request->user();
+        $scope = $request->boolean('department_scope') ? 'dept' : 'std';
+        $ownedOnly = $request->boolean('owned_only');
+        $isAdmin = strtolower((string) $user->role?->name) === 'admin';
+
+        $resolver = function () use ($request, $user, $ownedOnly, $isAdmin): array {
+            $query = Board::with([
+                'tasks.collaborators.department',
+                'user:id,name',
+                'department:id,name',
+                'kategoriProgram:id,name',
+                'kpi:id,title,bobot_kpi',
+            ]);
+
+            if ($ownedOnly && !$isAdmin) {
+                $query->where(function ($boardQuery) use ($user) {
+                    $boardQuery->where('user_id', $user->id)
+                        ->orWhereHas('tasks', function ($taskQuery) use ($user) {
+                            $taskQuery->where('pic_id', $user->id)
+                                ->orWhereHas('collaborators', fn ($collab) => $collab->where('users.id', $user->id));
+                        });
                 });
+            } elseif ($request->boolean('department_scope')) {
+                $visibleDepartmentIds = DepartmentVisibility::ids($user);
+                if ($visibleDepartmentIds !== null) {
+                    $kpiIds = Kpi::query()->whereIn('department_id', $visibleDepartmentIds)->pluck('id')->all();
+                    $query->where(function ($boardQuery) use ($visibleDepartmentIds, $kpiIds) {
+                        $boardQuery->whereIn('department_id', $visibleDepartmentIds);
+                        if ($kpiIds !== []) {
+                            $boardQuery->orWhereIn('kpi_id', $kpiIds);
+                        }
+                    });
+                }
+            } else {
+                $query = DepartmentVisibility::apply($query, $user);
             }
-        } else {
-            $query = DepartmentVisibility::apply($query, $request->user());
-        }
-        $boards = $query->get();
-        $boards->each->append('score');
-        return response()->json($boards);
+
+            $boards = $query->get();
+            $boards->each->append('score');
+            return $boards->toArray();
+        };
+
+        $payload = ($ownedOnly && !$isAdmin)
+            ? ResponseCache::rememberForUser(ResponseCache::NS_WORKSPACE, $user, "boards:owned:{$scope}", 60, $resolver)
+            : ResponseCache::rememberForVisibility(ResponseCache::NS_WORKSPACE, $user, "boards:{$scope}", 60, $resolver);
+
+        return response()->json($payload);
     }
 
     public function store(Request $request) {
@@ -74,7 +105,20 @@ class BoardController extends Controller
     }
 
     public function show($id) {
-        $board = DepartmentVisibility::apply(Board::with(['tasks.collaborators.department', 'user', 'department', 'kategoriProgram', 'kpi']), request()->user())->findOrFail($id);
+        $user = request()->user();
+        $query = Board::with(['tasks.collaborators.department', 'user', 'department', 'kategoriProgram', 'kpi']);
+        $visibleDepartmentIds = DepartmentVisibility::ids($user);
+        if ($visibleDepartmentIds !== null) {
+            $query->where(function ($boardQuery) use ($visibleDepartmentIds, $user) {
+                $boardQuery->whereIn('department_id', $visibleDepartmentIds)
+                    ->orWhere('user_id', $user->id)
+                    ->orWhereHas('tasks', function ($taskQuery) use ($user) {
+                        $taskQuery->where('pic_id', $user->id)
+                            ->orWhereHas('collaborators', fn ($collab) => $collab->where('users.id', $user->id));
+                    });
+            });
+        }
+        $board = $query->findOrFail($id);
         $board->append('score');
         return response()->json($board);
     }

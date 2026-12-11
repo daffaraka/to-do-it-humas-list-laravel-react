@@ -19,6 +19,7 @@ import {
 } from "@/components/master-data/masterDataTypes";
 import { useMasterData } from "@/components/master-data/useMasterData";
 import { useAuthStore } from "@/store/authStore";
+import { useKanban } from "@/store/kanbanStore";
 import type { Card } from "@/types";
 
 function toTaskCard(task: MasterTaskItem): Card {
@@ -56,6 +57,7 @@ export default function MasterDataPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MasterRecord | null>(null);
   const user = useAuthStore((state) => state.user);
+  const departments = useKanban((state) => state.departments);
   const isAdmin = user?.role?.name?.toLowerCase() === "admin";
 
   useEffect(() => {
@@ -69,10 +71,14 @@ export default function MasterDataPage() {
   const {
     tabConfig,
     data,
+    serverTotal,
+    setServerQuery,
+    collaborators,
     loading,
     error,
     fetchData,
     deleteItem,
+    fetchTaskDetail,
     refreshAfterMutation,
   } = useMasterData(activeTab);
 
@@ -93,10 +99,23 @@ export default function MasterDataPage() {
     setIsModalOpen(true);
   }, [tabConfig.allowCreate]);
 
-  const handleEdit = useCallback((item: MasterRecord) => {
-    setEditingItem(item);
-    setIsModalOpen(true);
-  }, []);
+  const handleEdit = useCallback(
+    async (item: MasterRecord) => {
+      if (activeTab === "tasks") {
+        try {
+          const detail = await fetchTaskDetail(item.id);
+          setEditingItem(detail);
+          setIsModalOpen(true);
+        } catch {
+          alert("Gagal memuat detail task.");
+        }
+        return;
+      }
+      setEditingItem(item);
+      setIsModalOpen(true);
+    },
+    [activeTab, fetchTaskDetail],
+  );
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -108,15 +127,19 @@ export default function MasterDataPage() {
       getMasterColumns(activeTab, {
         isAdmin,
         allowDelete: tabConfig.allowDelete,
-        onEdit: handleEdit,
+        onEdit: (item) => void handleEdit(item),
         onDelete: deleteItem,
       }),
     [activeTab, deleteItem, handleEdit, isAdmin, tabConfig.allowDelete],
   );
 
   const facetFilters = useMemo(
-    () => getMasterFacetFilters(activeTab, data),
-    [activeTab, data],
+    () =>
+      getMasterFacetFilters(activeTab, data, {
+        collaborators,
+        departments,
+      }),
+    [activeTab, collaborators, data, departments],
   );
 
   const canCreate =
@@ -159,6 +182,8 @@ export default function MasterDataPage() {
           searchPlaceholder={tabConfig.searchPlaceholder}
           facetFilters={facetFilters}
           enableDateFilter={Boolean(tabConfig.enableDateFilter)}
+          serverTotal={tabConfig.serverSide ? (serverTotal ?? 0) : undefined}
+          onServerQueryChange={tabConfig.serverSide ? setServerQuery : undefined}
           canCreate={canCreate}
           onAdd={handleAdd}
           onRetry={fetchData}

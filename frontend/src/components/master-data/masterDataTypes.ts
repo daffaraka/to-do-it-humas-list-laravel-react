@@ -190,6 +190,27 @@ export interface MasterTabConfig {
   allowCreate: boolean;
   allowDelete: boolean;
   enableDateFilter?: boolean;
+  serverSide?: boolean;
+}
+
+export interface MasterServerQuery {
+  page: number;
+  perPage: number;
+  search: string;
+  picId: string;
+  departmentId: string;
+  dateFrom: string;
+  dateTo: string;
+  sortBy: string;
+  sortDir: "asc" | "desc";
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  currentPage: number;
+  lastPage: number;
+  perPage: number;
+  total: number;
 }
 
 export interface MasterFilterOption {
@@ -249,7 +270,7 @@ export const MASTER_TABS: MasterTabConfig[] = [
     id: "boards",
     label: "Board",
     title: "Data Board (Program Kerja)",
-    endpoint: "/boards",
+    endpoint: "/boards?owned_only=1",
     searchPlaceholder: "Cari judul board, WIG, PIC, atau departemen...",
     allowCreate: true,
     allowDelete: true,
@@ -264,6 +285,7 @@ export const MASTER_TABS: MasterTabConfig[] = [
     allowCreate: false,
     allowDelete: true,
     enableDateFilter: true,
+    serverSide: true,
   },
   {
     id: "kategori-program-kerja",

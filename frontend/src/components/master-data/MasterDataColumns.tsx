@@ -130,14 +130,17 @@ function buildUserColumns(): MasterColDef<MasterUserItem>[] {
       accessorFn: (row) => {
         const viewDepts = getRoleViewDepartments(row.role);
         if (viewDepts.length > 0) return viewDepts.map((d) => d.name).join(", ");
-        if (row.role?.name?.toLowerCase() === "admin") return "Semua Departemen";
+        if ((row.role?.name || "").toLowerCase() === "admin") {
+          return "Semua Departemen";
+        }
         return row.department?.name || "";
       },
       cell: ({ row }) => {
         const viewDepts = getRoleViewDepartments(row.original.role).map(
           (d) => d.name,
         );
-        const isAdminRole = row.original.role?.name?.toLowerCase() === "admin";
+        const isAdminRole =
+          (row.original.role?.name || "").toLowerCase() === "admin";
         if (viewDepts.length === 0 && isAdminRole) {
           return (
             <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -398,7 +401,9 @@ function buildRoleColumns(): MasterColDef<MasterRoleItem>[] {
       accessorKey: "name",
       header: "Nama Role",
       cell: ({ row }) => (
-        <span className="font-medium text-textPrimary">{row.original.name}</span>
+        <span className="font-medium text-textPrimary">
+          {row.original.name || "-"}
+        </span>
       ),
     },
     {
@@ -411,7 +416,7 @@ function buildRoleColumns(): MasterColDef<MasterRoleItem>[] {
       cell: ({ row }) => {
         const names = getRoleViewDepartments(row.original).map((d) => d.name);
         const fallback =
-          row.original.name.toLowerCase() === "admin"
+          (row.original.name || "").toLowerCase() === "admin"
             ? "Semua Departemen (Admin)"
             : "Belum dipilih";
         return <DepartmentBadgeList names={names} fallback={fallback} />;
@@ -547,7 +552,9 @@ export function getMasterColumns(
   if (options.isAdmin || tabId === "boards" || tabId === "tasks") {
     columns.push(
       createActionColumn<MasterRecord>(tabId, {
-        allowDelete: options.isAdmin && options.allowDelete,
+        allowDelete:
+          options.allowDelete &&
+          (options.isAdmin || tabId === "boards" || tabId === "tasks"),
         onEdit: options.onEdit,
         onDelete: options.onDelete,
       }),
@@ -571,6 +578,10 @@ function uniqueSortedOptions(values: (string | undefined)[]): {
 export function getMasterFacetFilters(
   tabId: MasterTabId,
   data: MasterRecord[],
+  extra?: {
+    collaborators?: { id: string; name: string }[];
+    departments?: { id: string; name: string }[];
+  },
 ): MasterFacetFilter[] {
   if (tabId === "users") {
     const users = data as MasterUserItem[];
@@ -616,17 +627,25 @@ export function getMasterFacetFilters(
   }
 
   if (tabId === "tasks") {
-    const tasks = data as MasterTaskItem[];
+    const picOptions = (extra?.collaborators || [])
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, "id"))
+      .map((u) => ({ label: u.name, value: u.id }));
+    const deptOptions = (extra?.departments || [])
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, "id"))
+      .map((d) => ({ label: d.name, value: d.id }));
+
     return [
       {
         columnId: "pic",
         label: "PIC",
-        options: uniqueSortedOptions(tasks.map((t) => t.pic?.name)),
+        options: picOptions,
       },
       {
         columnId: "department",
         label: "Departemen",
-        options: uniqueSortedOptions(tasks.map((t) => t.department?.name)),
+        options: deptOptions,
       },
     ];
   }

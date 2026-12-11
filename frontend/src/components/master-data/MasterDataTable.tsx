@@ -16,6 +16,7 @@ import {
   type MasterDateRange,
   type MasterFacetFilter,
   type MasterRecord,
+  type MasterServerQuery,
   type MasterTabId,
   type MasterTableFeatures,
 } from "./masterDataTypes";
@@ -33,6 +34,8 @@ interface MasterDataTableProps<TData extends RowData> {
   searchPlaceholder: string;
   facetFilters?: MasterFacetFilter[];
   enableDateFilter?: boolean;
+  serverTotal?: number;
+  onServerQueryChange?: (query: MasterServerQuery) => void;
   canCreate: boolean;
   onAdd: () => void;
   onRetry: () => void;
@@ -95,11 +98,11 @@ function TableHeaderRow<TData extends RowData>({
 function TableBodyRows<TData extends RowData>({
   table,
   loading,
-  totalRawCount,
+  totalCount,
 }: {
   table: ReactTable<MasterTableFeatures, TData>;
   loading: boolean;
-  totalRawCount: number;
+  totalCount: number;
 }) {
   const rows = table.getRowModel().rows;
   const visibleColumnCount = Math.max(table.getVisibleLeafColumns().length, 1);
@@ -133,7 +136,7 @@ function TableBodyRows<TData extends RowData>({
             colSpan={visibleColumnCount}
             className="px-6 py-12 text-center text-sm text-textSecondary"
           >
-            {totalRawCount === 0
+            {totalCount === 0
               ? "Belum ada data tersedia."
               : "Tidak ada data yang cocok dengan pencarian atau filter."}
           </td>
@@ -181,13 +184,17 @@ export function MasterDataTable<TData extends RowData>({
   searchPlaceholder,
   facetFilters,
   enableDateFilter = false,
+  serverTotal,
+  onServerQueryChange,
   canCreate,
   onAdd,
   onRetry,
 }: MasterDataTableProps<TData>) {
+  const isServerMode = serverTotal !== undefined && Boolean(onServerQueryChange);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dateRange, setDateRange] = useState<MasterDateRange>({
     from: "",
     to: "",
@@ -199,37 +206,90 @@ export function MasterDataTable<TData extends RowData>({
     pageSize: 10,
   });
 
-  const dateFilteredData = useMemo(() => {
-    if (!enableDateFilter) return data;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const trimmed = globalFilter.trim();
+      setDebouncedSearch((prev) => {
+        if (prev === trimmed) return prev;
+        setPagination((p) => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }));
+        return trimmed;
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [globalFilter]);
+
+  const handleColumnFiltersChange: typeof setColumnFilters = (updater) => {
+    setColumnFilters(updater);
+    setPagination((prev) => (prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 }));
+  };
+
+  const handleDateRangeChange = (next: MasterDateRange) => {
+    setDateRange(next);
+    setPagination((prev) => (prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 }));
+  };
+
+  useEffect(() => {
+    if (!isServerMode || !onServerQueryChange) return;
+    const picFilter = columnFilters.find((f) => f.id === "pic")?.value;
+    const deptFilter = columnFilters.find((f) => f.id === "department")?.value;
+    const activeSort = sorting[0];
+
+    onServerQueryChange({
+      page: pagination.pageIndex + 1,
+      perPage: pagination.pageSize,
+      search: debouncedSearch,
+      picId: typeof picFilter === "string" ? picFilter : "",
+      departmentId: typeof deptFilter === "string" ? deptFilter : "",
+      dateFrom: dateRange.from,
+      dateTo: dateRange.to,
+      sortBy: activeSort?.id || "",
+      sortDir: activeSort?.desc ? "desc" : "asc",
+    });
+  }, [
+    columnFilters,
+    dateRange.from,
+    dateRange.to,
+    debouncedSearch,
+    isServerMode,
+    onServerQueryChange,
+    pagination.pageIndex,
+    pagination.pageSize,
+    sorting,
+  ]);
+
+  const tableData = useMemo(() => {
+    if (isServerMode || !enableDateFilter) return data;
     return filterRecordsByDateRange(
       tabId,
       data as unknown as MasterRecord[],
       dateRange,
     ) as unknown as TData[];
-  }, [data, dateRange, enableDateFilter, tabId]);
-
-  useEffect(() => {
-    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [globalFilter, columnFilters, dateRange]);
+  }, [data, dateRange, enableDateFilter, isServerMode, tabId]);
 
   const table = useTable({
     features: masterTableFeatures,
-    data: dateFilteredData,
+    data: tableData,
     columns,
+    manualPagination: isServerMode,
+    manualSorting: isServerMode,
+    manualFiltering: isServerMode,
+    rowCount: isServerMode ? serverTotal : undefined,
     state: {
       sorting,
       columnFilters,
-      globalFilter,
+      globalFilter: isServerMode ? "" : globalFilter,
       columnVisibility,
       pagination,
     },
     onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
+    onColumnFiltersChange: handleColumnFiltersChange,
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setColumnVisibility,
     onPaginationChange: setPagination,
     globalFilterFn: "includesString",
   });
+
+  const displayCount = isServerMode ? (serverTotal ?? 0) : data.length;
 
   return (
     <div className="overflow-hidden rounded-xl border border-borderBase bg-bgSecondary shadow-sm">
@@ -239,7 +299,7 @@ export function MasterDataTable<TData extends RowData>({
             {title}
           </h2>
           <span className="rounded-md bg-bgGlass px-2 py-0.5 text-xs font-medium text-textSecondary">
-            {data.length}
+            {displayCount}
           </span>
         </div>
 
@@ -263,7 +323,7 @@ export function MasterDataTable<TData extends RowData>({
         facetFilters={facetFilters}
         enableDateFilter={enableDateFilter}
         dateRange={dateRange}
-        onDateRangeChange={setDateRange}
+        onDateRangeChange={handleDateRangeChange}
       />
 
       {error ? (
@@ -284,14 +344,18 @@ export function MasterDataTable<TData extends RowData>({
             <TableBodyRows
               table={table}
               loading={loading}
-              totalRawCount={data.length}
+              totalCount={displayCount}
             />
           </table>
         </div>
       )}
 
       {!loading && !error && (
-        <MasterDataPagination table={table} totalRawCount={data.length} />
+        <MasterDataPagination
+          table={table}
+          totalRawCount={displayCount}
+          isServerMode={isServerMode}
+        />
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import type { MasterTableFeatures } from "./masterDataTypes";
 interface MasterDataPaginationProps<TData extends RowData> {
   table: ReactTable<MasterTableFeatures, TData>;
   totalRawCount: number;
+  isServerMode?: boolean;
 }
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
@@ -17,9 +18,10 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 export function MasterDataPagination<TData extends RowData>({
   table,
   totalRawCount,
+  isServerMode = false,
 }: MasterDataPaginationProps<TData>) {
   const { pageIndex, pageSize } = table.state.pagination;
-  const filteredCount = table.getFilteredRowModel().rows.length;
+  const filteredCount = table.getRowCount();
   const pageCount = Math.max(table.getPageCount(), 1);
   const startItem = filteredCount === 0 ? 0 : pageIndex * pageSize + 1;
   const endItem = Math.min((pageIndex + 1) * pageSize, filteredCount);
@@ -47,7 +49,9 @@ export function MasterDataPagination<TData extends RowData>({
           Menampilkan <strong className="text-textPrimary">{startItem}</strong>
           –<strong className="text-textPrimary">{endItem}</strong> dari{" "}
           <strong className="text-textPrimary">{filteredCount}</strong> data
-          {filteredCount !== totalRawCount && ` (total ${totalRawCount})`}
+          {!isServerMode &&
+            filteredCount !== totalRawCount &&
+            ` (total ${totalRawCount})`}
         </span>
       </div>
 
