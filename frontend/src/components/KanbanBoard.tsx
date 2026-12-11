@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -18,6 +18,7 @@ import { COLUMNS, AVAILABLE_LABELS } from "../types";
 import type { Card, ColumnId } from "../types";
 import { useKanban } from "../store/kanbanStore";
 import { useAuthStore } from "../store/authStore";
+import { useShallow } from "zustand/react/shallow";
 import { KanbanColumn } from "./KanbanColumn";
 import { CardDragOverlay } from "./KanbanCard";
 import { RecurringTasksBoard } from "./RecurringTasksBoard";
@@ -57,6 +58,7 @@ export function KanbanBoard() {
     getFilteredCards,
     moveCard,
     reorderCards,
+    restoreCards,
     cards,
     filterLabel,
     setFilterLabel,
@@ -69,8 +71,33 @@ export function KanbanBoard() {
     activeBoardId,
     setActiveBoardId,
     boards,
-  } = useKanban();
+  } = useKanban(
+    useShallow((state) => ({
+      getFilteredCards: state.getFilteredCards,
+      moveCard: state.moveCard,
+      reorderCards: state.reorderCards,
+      restoreCards: state.restoreCards,
+      cards: state.cards,
+      filterLabel: state.filterLabel,
+      setFilterLabel: state.setFilterLabel,
+      filterPic: state.filterPic,
+      setFilterPic: state.setFilterPic,
+      filterPriority: state.filterPriority,
+      setFilterPriority: state.setFilterPriority,
+      searchQuery: state.searchQuery,
+      setSearchQuery: state.setSearchQuery,
+      activeBoardId: state.activeBoardId,
+      setActiveBoardId: state.setActiveBoardId,
+      boards: state.boards,
+    })),
+  );
   const [activeCard, setActiveCard] = useState<Card | null>(null);
+  const dragOriginRef = useRef<{
+    cardId: string;
+    columnId: ColumnId;
+    position: number;
+    previousCards: Card[];
+  } | null>(null);
   const [isLabelOpen, setIsLabelOpen] = useState(false);
   const [isPicOpen, setIsPicOpen] = useState(false);
   const [isPriorityOpen, setIsPriorityOpen] = useState(false);
@@ -80,9 +107,12 @@ export function KanbanBoard() {
   const activeBoard = boards.find((b) => b.id === activeBoardId);
   const boardCards = useMemo(
     () => COLUMNS.flatMap((column) => getFilteredCards(column.id)),
-    [COLUMNS, getFilteredCards],
+    [cards, filterLabel, filterPic, filterPriority, searchQuery, getFilteredCards],
   );
-  const recurringCards = boardCards.filter((card) => Boolean(card.recurrence));
+  const recurringCards = useMemo(
+    () => boardCards.filter((card) => Boolean(card.recurrence)),
+    [boardCards],
+  );
 
   const user = useAuthStore((state) => state.user);
 
@@ -112,36 +142,58 @@ export function KanbanBoard() {
     }),
   );
 
+  const isCardOwner = (card: Card | undefined): boolean => {
+    if (!card) return false;
+    let cardPicId = null;
+    if (card.pic && typeof card.pic === "object") {
+      cardPicId = (card.pic as any).id;
+    } else if (typeof card.pic === "string") {
+      cardPicId = card.pic;
+    } else {
+      cardPicId = (card as any).picId || (card as any).pic_id;
+    }
+    return !cardPicId || cardPicId === user?.id;
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
-    const card = active.data.current?.card as Card;
+    const currentCards = useKanban.getState().cards;
+    const card =
+      currentCards.find((c) => c.id === active.id) ||
+      (active.data.current?.card as Card | undefined);
     if (card) {
       setActiveCard(card);
+      dragOriginRef.current = {
+        cardId: card.id,
+        columnId: card.columnId,
+        position: card.position,
+        previousCards: currentCards,
+      };
+    }
+  };
+
+  const handleDragCancel = () => {
+    setActiveCard(null);
+    if (dragOriginRef.current) {
+      restoreCards(dragOriginRef.current.previousCards);
+      dragOriginRef.current = null;
     }
   };
 
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
-    const card = active.data.current?.card as Card;
-    let cardPicId = null;
-    if (card) {
-      if (card.pic && typeof card.pic === "object") {
-        cardPicId = (card.pic as any).id;
-      } else if (typeof card.pic === "string") {
-        cardPicId = card.pic;
-      } else {
-        cardPicId = (card as any).picId || (card as any).pic_id;
-      }
-    }
-    const isOwner = card && (!cardPicId || cardPicId === user?.id);
+    const activeId = active.id as string;
+    const currentCards = useKanban.getState().cards;
+    const card =
+      currentCards.find((c) => c.id === activeId) ||
+      (active.data.current?.card as Card | undefined);
 
-    if (!isOwner) {
+    if (!isCardOwner(card)) {
       return;
     }
 
     if (!over) return;
 
-    const activeId = active.id as string;
     const overId = over.id as string;
 
     if (activeId === overId) return;
@@ -150,17 +202,20 @@ export function KanbanBoard() {
     const isOverColumn = over.data.current?.type === "Column";
     const isOverCard = over.data.current?.type === "Card";
 
-    if (!isActiveCard) return;
+    if (!isActiveCard || !card) return;
 
-    if (isActiveCard && isOverColumn) {
-      moveCard(activeId, overId as ColumnId, false);
+    if (isOverColumn) {
+      if (card.columnId !== overId) {
+        moveCard(activeId, overId as ColumnId, false);
+      }
       return;
     }
 
-    if (isActiveCard && isOverCard) {
-      const activeCard = active.data.current?.card as Card;
-      const overCard = over.data.current?.card as Card;
-      if (activeCard.columnId !== overCard.columnId) {
+    if (isOverCard) {
+      const overCard =
+        currentCards.find((c) => c.id === overId) ||
+        (over.data.current?.card as Card | undefined);
+      if (overCard && card.columnId !== overCard.columnId) {
         moveCard(activeId, overCard.columnId as ColumnId, false);
       }
     }
@@ -169,54 +224,58 @@ export function KanbanBoard() {
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveCard(null);
     const { active, over } = event;
-    const card = active.data.current?.card as Card;
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
 
-    let cardPicId = null;
-    if (card) {
-      if (card.pic && typeof card.pic === "object") {
-        cardPicId = (card.pic as any).id;
-      } else if (typeof card.pic === "string") {
-        cardPicId = card.pic;
-      } else {
-        cardPicId = (card as any).picId || (card as any).pic_id;
+    const activeId = active.id as string;
+    const currentCards = useKanban.getState().cards;
+    const freshActiveCard = currentCards.find((c) => c.id === activeId);
+    const card = freshActiveCard || (active.data.current?.card as Card | undefined);
+
+    if (!isCardOwner(card)) {
+      if (origin) {
+        restoreCards(origin.previousCards);
       }
-    }
-    const isOwner = card && (!cardPicId || cardPicId === user?.id);
-
-    if (!isOwner) {
       return;
     }
 
-    if (!over) return;
+    if (!over || !freshActiveCard) {
+      if (origin) {
+        restoreCards(origin.previousCards);
+      }
+      return;
+    }
 
-    const activeId = active.id as string;
     const overId = over.id as string;
-
-    if (activeId === overId) return;
-
-    // Same column reorder
-    const freshActiveCard = cards.find((c) => c.id === activeId);
+    const isOverColumn = over.data.current?.type === "Column";
     const freshOverCard =
       over.data.current?.type === "Card"
-        ? cards.find((c) => c.id === overId)
+        ? currentCards.find((c) => c.id === overId)
         : null;
 
-    if (
-      freshActiveCard &&
-      freshOverCard &&
-      freshActiveCard.columnId === freshOverCard.columnId
-    ) {
-      reorderCards(activeId, overId);
-    } else if (
-      freshActiveCard &&
-      freshOverCard &&
-      freshActiveCard.columnId !== freshOverCard.columnId
-    ) {
-      // Moving to a new column is handled during dragOver, but if dropped directly on a card in another column
-      moveCard(activeId, freshOverCard.columnId);
-    } else if (freshActiveCard && !freshOverCard) {
-      // Dropped onto empty column
-      moveCard(activeId, overId as ColumnId);
+    const targetColumnId: ColumnId = isOverColumn
+      ? (overId as ColumnId)
+      : freshOverCard
+        ? freshOverCard.columnId
+        : freshActiveCard.columnId;
+
+    const movedAcrossColumns = Boolean(origin && origin.columnId !== targetColumnId);
+
+    if (activeId === overId) {
+      if (movedAcrossColumns) {
+        moveCard(activeId, targetColumnId, true, origin?.previousCards);
+      } else if (origin && freshActiveCard.position !== origin.position) {
+        moveCard(activeId, targetColumnId, true, origin.previousCards);
+      }
+      return;
+    }
+
+    if (freshOverCard && freshActiveCard.columnId === freshOverCard.columnId) {
+      reorderCards(activeId, overId, origin?.previousCards, movedAcrossColumns);
+    } else if (freshOverCard && freshActiveCard.columnId !== freshOverCard.columnId) {
+      moveCard(activeId, freshOverCard.columnId, true, origin?.previousCards);
+    } else {
+      moveCard(activeId, targetColumnId, true, origin?.previousCards);
     }
   };
 
@@ -790,6 +849,7 @@ export function KanbanBoard() {
                 onDragStart={handleDragStart}
                 onDragOver={handleDragOver}
                 onDragEnd={handleDragEnd}
+                onDragCancel={handleDragCancel}
               >
                 {COLUMNS.map((column) => (
                   <KanbanColumn

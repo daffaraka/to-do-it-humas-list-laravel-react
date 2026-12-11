@@ -3,80 +3,261 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Models\Board;
+use App\Models\Department;
 use App\Models\Task;
+use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 
 class TaskController extends Controller
 {
     public function index(Request $request)
     {
-        $visibleDepartmentIds = DepartmentVisibility::ids($request->user());
-        if ($request->has('start_date') && $request->has('end_date')) {
-            // Lightweight eager loading for Calendar — only columns needed by frontend
-            $query = Task::without(['taskWeight'])
-                ->with(['pic:id,name', 'labels:id,name,color', 'collaborators:id,name', 'board:id,kpi_id'])
-                ->select([
-                    'id',
-                    'title',
-                    'pic_id',
-                    'board_id',
-                    'department_id',
-                    'request_date',
-                    'due_date',
-                    'recurrence',
-                    'column_id',
-                    'priority',
-                    'position',
-                    'created_at'
-                ]);
-
-            $query->where(function ($q) use ($request) {
-                $q->whereBetween('due_date', [$request->start_date, $request->end_date])
-                    ->orWhereBetween('request_date', [$request->start_date, $request->end_date])
-                    ->orWhereNotNull('recurrence');
-            });
-        } else {
-            // Full eager loading for Kanban boards (taskWeight now explicit since removed from $with)
-            $query = Task::with(['pic', 'board', 'department', 'labels', 'checklists', 'comments.user', 'collaborators', 'histories.user', 'taskWeight']);
+        $user = $request->user();
+        if ($request->boolean('paginate')) {
+            return response()->json($this->paginatedIndex($request, $user));
         }
 
-        if ($request->boardId) {
-            $query->where('board_id', $request->boardId);
-        }
-        if ($request->boolean('department_scope')) {
-            // A task can inherit its department through a WIG board whose
-            // department_id is empty but whose linked KPI has the department.
-            $assessmentDepartmentIds = DepartmentVisibility::ids($request->user());
-            if ($assessmentDepartmentIds !== null) {
-                $query->where(function ($taskQuery) use ($assessmentDepartmentIds) {
-                    $taskQuery
-                        ->whereIn('department_id', $assessmentDepartmentIds)
-                        ->orWhereHas('board', function ($boardQuery) use ($assessmentDepartmentIds) {
-                            $boardQuery
-                                ->whereIn('department_id', $assessmentDepartmentIds)
-                                ->orWhereHas('kpi', fn ($kpiQuery) => $kpiQuery->whereIn('department_id', $assessmentDepartmentIds));
+        $cacheSuffix = 'tasks:' . md5(json_encode([
+            'start_date' => $request->input('start_date'),
+            'end_date' => $request->input('end_date'),
+            'boardId' => $request->input('boardId'),
+            'department_scope' => $request->boolean('department_scope'),
+            'compact' => $request->boolean('compact'),
+        ]));
+
+        $payload = ResponseCache::rememberForVisibility(
+            ResponseCache::NS_WORKSPACE,
+            $user,
+            $cacheSuffix,
+            60,
+            function () use ($request, $user): array {
+                if ($request->has('start_date') && $request->has('end_date')) {
+                    // Lightweight eager loading for Calendar — only columns needed by frontend
+                    $query = Task::without(['taskWeight'])
+                        ->with(['pic:id,name', 'labels:id,name,color', 'collaborators:id,name', 'board:id,kpi_id'])
+                        ->select([
+                            'id',
+                            'title',
+                            'pic_id',
+                            'board_id',
+                            'department_id',
+                            'request_date',
+                            'due_date',
+                            'recurrence',
+                            'column_id',
+                            'priority',
+                            'position',
+                            'created_at',
+                        ]);
+
+                    $query->where(function ($q) use ($request) {
+                        $q->whereBetween('due_date', [$request->start_date, $request->end_date])
+                            ->orWhereBetween('request_date', [$request->start_date, $request->end_date])
+                            ->orWhereNotNull('recurrence');
+                    });
+                } elseif ($request->boolean('compact')) {
+                    // Compact payload for View Jobs & Assessment screens (no descriptions, attachments, histories, comments)
+                    $query = Task::with([
+                        'pic:id,name,role_id,department_id',
+                        'pic.role:id,name',
+                        'pic.department:id,name',
+                        'collaborators:id,name',
+                        'board:id,title,kpi_id,department_id',
+                        'checklists:id,task_id,completed',
+                    ])->select([
+                        'id',
+                        'title',
+                        'pic_id',
+                        'board_id',
+                        'department_id',
+                        'request_date',
+                        'due_date',
+                        'end_date',
+                        'recurrence',
+                        'recurrence_statuses',
+                        'column_id',
+                        'priority',
+                        'position',
+                        'created_at',
+                    ]);
+                } else {
+                    // Kanban board eager loading — comments & histories are lazy-loaded in CardModal
+                    $query = Task::with(['pic:id,name,role_id,department_id', 'board:id,title,kpi_id,department_id', 'department:id,name', 'labels:id,name,color', 'checklists:id,task_id,text,completed', 'collaborators:id,name']);
+                }
+
+                if ($request->boardId) {
+                    $query->where('board_id', $request->boardId);
+                }
+
+                $visibleDepartmentIds = DepartmentVisibility::ids($user);
+                if ($request->boolean('department_scope')) {
+                    if ($visibleDepartmentIds !== null) {
+                        $visibleBoardIds = DepartmentVisibility::visibleBoardIds($user) ?? [];
+                        $query->where(function ($taskQuery) use ($visibleDepartmentIds, $visibleBoardIds) {
+                            $taskQuery->whereIn('department_id', $visibleDepartmentIds);
+                            if ($visibleBoardIds !== []) {
+                                $taskQuery->orWhereIn('board_id', $visibleBoardIds);
+                            }
                         });
+                    }
+                } elseif ($visibleDepartmentIds !== null) {
+                    $query->whereIn('department_id', $visibleDepartmentIds);
+                }
+
+                $tasks = $query->orderBy('position')->get();
+
+                if ($request->has('start_date') || $request->boolean('compact')) {
+                    $tasks->each(fn ($t) => $t->board?->makeHidden(['tasks']));
+                }
+
+                return $tasks->toArray();
+            }
+        );
+
+        return response()->json($payload);
+    }
+
+    private function paginatedIndex(Request $request, User $user): array
+    {
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(max((int) $request->input('per_page', 10), 1), 100);
+        $search = trim((string) $request->input('search', ''));
+        $picId = trim((string) $request->input('pic_id', ''));
+        $departmentId = trim((string) $request->input('department_id', ''));
+        $dateFrom = trim((string) $request->input('date_from', ''));
+        $dateTo = trim((string) $request->input('date_to', ''));
+        $sortBy = (string) $request->input('sort_by', '');
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $ownedOnly = $request->boolean('owned_only');
+        $isAdmin = strtolower((string) $user->role?->name) === 'admin';
+
+        $cacheSuffix = 'tasks:paginated:' . md5(json_encode([
+            'page' => $page,
+            'per_page' => $perPage,
+            'search' => $search,
+            'pic_id' => $picId,
+            'department_id' => $departmentId,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'sort_by' => $sortBy,
+            'sort_dir' => $sortDir,
+            'owned_only' => $ownedOnly,
+        ]));
+
+        $resolver = function () use ($user, $page, $perPage, $search, $picId, $departmentId, $dateFrom, $dateTo, $sortBy, $sortDir, $ownedOnly, $isAdmin): array {
+            $query = Task::with([
+                'pic:id,name',
+                'board:id,title',
+                'department:id,name',
+            ])->select([
+                'id',
+                'title',
+                'pic_id',
+                'board_id',
+                'department_id',
+                'request_date',
+                'due_date',
+                'end_date',
+                'recurrence',
+                'column_id',
+                'priority',
+                'position',
+                'created_at',
+            ]);
+
+            if ($ownedOnly && !$isAdmin) {
+                $query->where(function ($ownerQuery) use ($user) {
+                    $ownerQuery->where('pic_id', $user->id)
+                        ->orWhereHas('collaborators', fn ($collab) => $collab->where('users.id', $user->id));
+                });
+            } else {
+                $visibleDepartmentIds = DepartmentVisibility::ids($user);
+                if ($visibleDepartmentIds !== null) {
+                    $query->whereIn('department_id', $visibleDepartmentIds);
+                }
+            }
+
+            if ($picId !== '') {
+                $query->where('pic_id', $picId);
+            }
+            if ($departmentId !== '') {
+                $query->where('department_id', $departmentId);
+            }
+            if ($dateFrom !== '') {
+                $query->whereRaw('COALESCE(due_date, DATE(end_date), request_date, DATE(created_at)) >= ?', [$dateFrom]);
+            }
+            if ($dateTo !== '') {
+                $query->whereRaw('COALESCE(request_date, due_date, DATE(created_at)) <= ?', [$dateTo]);
+            }
+            if ($search !== '') {
+                $like = '%' . $search . '%';
+                $query->where(function ($subQuery) use ($like) {
+                    $subQuery->where('title', 'like', $like)
+                        ->orWhereHas('pic', fn ($q) => $q->where('name', 'like', $like))
+                        ->orWhereHas('board', fn ($q) => $q->where('title', 'like', $like))
+                        ->orWhereHas('department', fn ($q) => $q->where('name', 'like', $like));
                 });
             }
-        } elseif ($visibleDepartmentIds !== null) {
-            $query->whereIn('department_id', $visibleDepartmentIds);
+
+            $this->applyTaskSort($query, $sortBy, $sortDir);
+
+            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+            return $paginator->toArray();
+        };
+
+        return ($ownedOnly && !$isAdmin)
+            ? ResponseCache::rememberForUser(ResponseCache::NS_WORKSPACE, $user, $cacheSuffix, 60, $resolver)
+            : ResponseCache::rememberForVisibility(ResponseCache::NS_WORKSPACE, $user, $cacheSuffix, 60, $resolver);
+    }
+
+    private function applyTaskSort($query, string $sortBy, string $sortDir): void
+    {
+        $directMap = [
+            'title' => 'title',
+            'columnId' => 'column_id',
+            'priority' => 'priority',
+            'requestDate' => 'request_date',
+            'dueDate' => 'due_date',
+            'createdAt' => 'created_at',
+        ];
+
+        if (isset($directMap[$sortBy])) {
+            $query->orderBy($directMap[$sortBy], $sortDir);
+            return;
         }
-        $tasks = $query->orderBy('position')->get();
-        
-        if ($request->has('start_date')) {
-            $tasks->each(fn ($t) => $t->board?->makeHidden(['tasks']));
+        if ($sortBy === 'pic') {
+            $query->orderBy(User::select('name')->whereColumn('users.id', 'tasks.pic_id')->limit(1), $sortDir);
+            return;
+        }
+        if ($sortBy === 'board') {
+            $query->orderBy(Board::select('title')->whereColumn('boards.id', 'tasks.board_id')->limit(1), $sortDir);
+            return;
+        }
+        if ($sortBy === 'department') {
+            $query->orderBy(Department::select('name')->whereColumn('departments.id', 'tasks.department_id')->limit(1), $sortDir);
+            return;
         }
 
-        return response()->json($tasks);
+        $query->orderByDesc('created_at')->orderBy('position');
     }
 
     public function show($id)
     {
+        $user = request()->user();
         $taskQuery = Task::with(['pic', 'board', 'department', 'labels', 'checklists', 'comments.user', 'collaborators', 'histories.user']);
-        $task = DepartmentVisibility::apply($taskQuery, request()->user())->findOrFail($id);
+        $visibleDepartmentIds = DepartmentVisibility::ids($user);
+        if ($visibleDepartmentIds !== null) {
+            $taskQuery->where(function ($query) use ($visibleDepartmentIds, $user) {
+                $query->whereIn('department_id', $visibleDepartmentIds)
+                    ->orWhere('pic_id', $user->id)
+                    ->orWhereHas('collaborators', fn ($collab) => $collab->where('users.id', $user->id));
+            });
+        }
+        $task = $taskQuery->findOrFail($id);
 
         return response()->json($task);
     }
@@ -153,7 +334,63 @@ class TaskController extends Controller
             return $task;
         });
 
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE);
+
         return response()->json($task->load(['pic', 'collaborators', 'labels', 'checklists']), 201);
+    }
+
+    public function reorder(Request $request)
+    {
+        $validated = $request->validate([
+            'column_id' => 'required|in:new,progress,done',
+            'items' => 'required|array|min:1',
+            'items.*.id' => 'required|uuid|exists:tasks,id',
+            'items.*.position' => 'required|integer|min:0',
+        ]);
+
+        DB::transaction(function () use ($validated, $request): void {
+            $columnId = $validated['column_id'];
+            $itemIds = array_column($validated['items'], 'id');
+            $tasks = Task::whereIn('id', $itemIds)->get()->keyBy('id');
+
+            foreach ($validated['items'] as $item) {
+                $task = $tasks->get($item['id']);
+                if (!$task) {
+                    continue;
+                }
+
+                $updateData = [
+                    'position' => $item['position'],
+                    'column_id' => $columnId,
+                ];
+
+                $columnChanged = $task->column_id !== $columnId;
+                $isCompleted = false;
+                if ($columnChanged) {
+                    if ($columnId === 'new') {
+                        $updateData['new_date'] = now();
+                    } elseif ($columnId === 'progress') {
+                        $updateData['proses_date'] = now();
+                    } elseif ($columnId === 'done') {
+                        $updateData['end_date'] = now();
+                        $isCompleted = true;
+                    }
+                }
+
+                $task->update($updateData);
+
+                if ($columnChanged) {
+                    $task->histories()->create([
+                        'user_id' => $request->user()->id,
+                        'action' => $isCompleted ? 'selesai' : 'update',
+                    ]);
+                }
+            }
+        });
+
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE);
+
+        return response()->json(['status' => 'success']);
     }
 
     public function update(Request $request, $id)
@@ -251,23 +488,36 @@ class TaskController extends Controller
             'action' => $isCompleted ? 'selesai' : 'update'
         ]);
 
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE);
+
         return response()->json(['id' => $task->id, 'status' => 'success']);
     }
 
     public function destroy($id)
     {
         Task::destroy($id);
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE);
         return response()->json(['message' => 'Task deleted']);
     }
 
     public function myJobs(Request $request)
     {
-        $tasksQuery = Task::with(['board', 'taskWeight'])
-            ->select(['id', 'title', 'pic_id', 'board_id', 'column_id', 'priority', 'due_date', 'request_date', 'created_at'])
-            ->where('pic_id', $request->user()->id)
-            ->where('column_id', '!=', 'done')
-            ;
-        $tasks = DepartmentVisibility::apply($tasksQuery, $request->user())->get();
-        return response()->json($tasks);
+        $user = $request->user();
+        $payload = ResponseCache::rememberForUser(
+            ResponseCache::NS_WORKSPACE,
+            $user,
+            'my-jobs:' . ResponseCache::visibilityScopeHash($user),
+            60,
+            function () use ($user): array {
+                $tasksQuery = Task::with(['board:id,title,kpi_id,department_id'])
+                    ->select(['id', 'title', 'pic_id', 'board_id', 'column_id', 'priority', 'due_date', 'request_date', 'created_at'])
+                    ->where('pic_id', $user->id)
+                    ->where('column_id', '!=', 'done');
+
+                return DepartmentVisibility::apply($tasksQuery, $user)->get()->toArray();
+            }
+        );
+
+        return response()->json($payload);
     }
 }

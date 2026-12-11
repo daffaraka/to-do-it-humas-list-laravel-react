@@ -43,6 +43,9 @@ interface KanbanState {
   viewMode: ViewMode;
   isDarkMode: boolean;
   isLoading: boolean;
+  isBoardsLoading: boolean;
+  isCardsLoading: boolean;
+  isMyJobsLoading: boolean;
   error: string | null;
   labels: CardLabel[];
   
@@ -55,14 +58,15 @@ interface KanbanState {
   deleteBoard: (id: string) => Promise<void>;
   setActiveBoardId: (boardId: string | null) => void;
   fetchCards: (boardId: string) => Promise<void>;
-  fetchAllCards: () => Promise<void>;
+  fetchAllCards: (compact?: boolean) => Promise<void>;
   fetchCardsByDateRange: (startDate: string, endDate: string) => Promise<void>;
   fetchMyJobs: () => Promise<void>;
   addCard: (title: string, columnId: ColumnId, extraData?: Partial<Card>) => Promise<void>;
   updateCard: (id: string, updates: Partial<Card>) => Promise<void>;
   deleteCard: (id: string) => Promise<void>;
-  moveCard: (cardId: string, toColumnId: ColumnId, saveToDb?: boolean) => Promise<void>;
-  reorderCards: (activeId: string, overId: string) => Promise<void>;
+  moveCard: (cardId: string, toColumnId: ColumnId, saveToDb?: boolean, rollbackCards?: Card[]) => Promise<void>;
+  reorderCards: (activeId: string, overId: string, rollbackCards?: Card[], forceSaveActive?: boolean) => Promise<void>;
+  restoreCards: (cards: Card[]) => void;
   setSearchQuery: (query: string) => void;
   setFilterLabel: (labelId: string | null) => void;
   setFilterPic: (picId: string | null) => void;
@@ -89,6 +93,9 @@ export const useKanban = create<KanbanState>()(
       viewMode: 'kanban',
       isDarkMode: false,
       isLoading: false,
+      isBoardsLoading: false,
+      isCardsLoading: false,
+      isMyJobsLoading: false,
       error: null,
       labels: [],
 
@@ -108,9 +115,7 @@ export const useKanban = create<KanbanState>()(
           return;
         }
 
-        // Department visibility depends on the logged-in user's role, so do not reuse
-        // the shared session cache after role permissions change.
-        fetchDepartmentsPromise = api.get<Department[]>('/departments')
+        fetchDepartmentsPromise = cachedGet<Department[]>('/departments')
           .then((response) => {
             const departments = response.data;
             const currentActive = get().activeDepartment;
@@ -136,13 +141,13 @@ export const useKanban = create<KanbanState>()(
           return;
         }
 
-        set({ isLoading: true, error: null });
+        set({ isBoardsLoading: true, error: null });
         fetchBoardsPromise = cachedGet<Board[]>('/boards')
           .then((response) => {
-            set({ boards: response.data, isLoading: false });
+            set({ boards: response.data, isBoardsLoading: false });
           })
           .catch((err: any) => {
-            set({ error: err.message, isLoading: false });
+            set({ error: err.message, isBoardsLoading: false });
           })
           .finally(() => {
             fetchBoardsPromise = null;
@@ -199,9 +204,6 @@ export const useKanban = create<KanbanState>()(
 
       setActiveBoardId: (boardId) => {
         set({ activeBoardId: boardId });
-        if (boardId) {
-          get().fetchCards(boardId);
-        }
       },
 
       fetchCards: async (boardId: string) => {
@@ -211,13 +213,13 @@ export const useKanban = create<KanbanState>()(
           return;
         }
 
-        set({ isLoading: true, error: null });
+        set({ isLoading: true, isCardsLoading: true, error: null });
         fetchCardsPromises[boardId] = cachedGet<any[]>(`/tasks?boardId=${boardId}`)
           .then((response) => {
-            set({ cards: formatTasksWithLabels(response.data), isLoading: false });
+            set({ cards: formatTasksWithLabels(response.data), isLoading: false, isCardsLoading: false });
           })
           .catch((err: any) => {
-            set({ error: err.message, isLoading: false });
+            set({ error: err.message, isLoading: false, isCardsLoading: false });
           })
           .finally(() => {
             delete fetchCardsPromises[boardId];
@@ -232,13 +234,13 @@ export const useKanban = create<KanbanState>()(
           return;
         }
 
-        set({ isLoading: true, error: null });
+        set({ isLoading: true, isCardsLoading: true, error: null });
         fetchCardsByDateRangePromise = cachedGet<any[]>(`/tasks?start_date=${startDate}&end_date=${endDate}`)
           .then((response) => {
-            set({ cards: formatTasksWithLabels(response.data), isLoading: false });
+            set({ cards: formatTasksWithLabels(response.data), isLoading: false, isCardsLoading: false });
           })
           .catch((err: any) => {
-            set({ error: err.message, isLoading: false });
+            set({ error: err.message, isLoading: false, isCardsLoading: false });
           })
           .finally(() => {
             fetchCardsByDateRangePromise = null;
@@ -247,19 +249,20 @@ export const useKanban = create<KanbanState>()(
         await fetchCardsByDateRangePromise;
       },
 
-      fetchAllCards: async () => {
+      fetchAllCards: async (compact = false) => {
         if (fetchAllCardsPromise) {
           await fetchAllCardsPromise;
           return;
         }
 
-        set({ isLoading: true, error: null });
-        fetchAllCardsPromise = cachedGet<any[]>(`/tasks`)
+        const endpoint = compact ? '/tasks?compact=1' : '/tasks';
+        set({ isLoading: true, isCardsLoading: true, error: null });
+        fetchAllCardsPromise = cachedGet<any[]>(endpoint)
           .then((response) => {
-            set({ cards: formatTasksWithLabels(response.data), isLoading: false });
+            set({ cards: formatTasksWithLabels(response.data), isLoading: false, isCardsLoading: false });
           })
           .catch((err: any) => {
-            set({ error: err.message, isLoading: false });
+            set({ error: err.message, isLoading: false, isCardsLoading: false });
           })
           .finally(() => {
             fetchAllCardsPromise = null;
@@ -274,13 +277,13 @@ export const useKanban = create<KanbanState>()(
           return;
         }
 
-        set({ isLoading: true, error: null });
+        set({ isMyJobsLoading: true, error: null });
         fetchMyJobsPromise = cachedGet<any[]>('/tasks/my-jobs')
           .then((response) => {
-            set({ myJobs: formatTasksWithLabels(response.data), isLoading: false });
+            set({ myJobs: formatTasksWithLabels(response.data), isMyJobsLoading: false });
           })
           .catch((err: any) => {
-            set({ error: err.message, isLoading: false });
+            set({ error: err.message, isMyJobsLoading: false });
           })
           .finally(() => {
             fetchMyJobsPromise = null;
@@ -345,14 +348,16 @@ export const useKanban = create<KanbanState>()(
         }
       },
 
-      moveCard: async (cardId, toColumnId, saveToDb = true) => {
+      moveCard: async (cardId, toColumnId, saveToDb = true, rollbackCards) => {
         const previousCards = get().cards;
         const card = previousCards.find((c) => c.id === cardId);
         if (!card) return;
         
         if (card.columnId === toColumnId && !saveToDb) return;
 
-        const targetCards = previousCards.filter((c) => c.columnId === toColumnId && c.departmentId === card.departmentId && c.id !== cardId);
+        const targetCards = previousCards.filter(
+          (c) => c.columnId === toColumnId && c.boardId === card.boardId && c.id !== cardId
+        );
         const newPosition = targetCards.length;
 
         set((state) => ({
@@ -378,12 +383,12 @@ export const useKanban = create<KanbanState>()(
             await api.patch(`/tasks/${cardId}`, { columnId: toColumnId, position: newPosition });
           } catch (err: any) {
             console.error('Failed to move card', err);
-            set({ cards: previousCards });
+            set({ cards: rollbackCards ?? previousCards });
           }
         }
       },
 
-      reorderCards: async (activeId, overId) => {
+      reorderCards: async (activeId, overId, rollbackCards, forceSaveActive = false) => {
         const previousCards = get().cards;
         const activeCard = previousCards.find((c) => c.id === activeId);
         const overCard = previousCards.find((c) => c.id === overId);
@@ -391,7 +396,7 @@ export const useKanban = create<KanbanState>()(
 
         const columnId = overCard.columnId;
         const columnCards = previousCards
-          .filter((c) => c.columnId === columnId && c.departmentId === activeCard.departmentId)
+          .filter((c) => c.columnId === columnId && c.boardId === activeCard.boardId)
           .sort((a, b) => a.position - b.position);
 
         const activeIdx = columnCards.findIndex((c) => c.id === activeId);
@@ -404,38 +409,57 @@ export const useKanban = create<KanbanState>()(
         reordered.splice(overIdx, 0, moved);
 
         const updatedPositions = new Map<string, number>();
-        const changedCards: string[] = [];
+        const changedCards = new Set<string>();
         
         reordered.forEach((card, idx) => {
           updatedPositions.set(card.id, idx);
           if (card.position !== idx) {
-            changedCards.push(card.id);
+            changedCards.add(card.id);
           }
         });
+
+        if (forceSaveActive && updatedPositions.has(activeId)) {
+          changedCards.add(activeId);
+        }
 
         set((state) => ({
           cards: state.cards.map((card) => {
             if (updatedPositions.has(card.id)) {
-              return { ...card, position: updatedPositions.get(card.id)! };
+              const now = new Date().toISOString();
+              const isMovedActive = forceSaveActive && card.id === activeId;
+              return {
+                ...card,
+                columnId,
+                position: updatedPositions.get(card.id)!,
+                ...(isMovedActive && {
+                  updatedAt: now,
+                  ...(columnId === 'new' && { new_date: now }),
+                  ...(columnId === 'progress' && { proses_date: now }),
+                  ...(columnId === 'done' && { end_date: now }),
+                }),
+              };
             }
             return card;
           }),
         }));
 
         try {
-          // Update all cards that changed position to prevent overlapping positions in DB
-          if (changedCards.length > 0) {
-            await Promise.all(
-              changedCards.map((id) => 
-                api.patch(`/tasks/${id}`, { position: updatedPositions.get(id), columnId: columnId })
-              )
-            );
+          if (changedCards.size > 0) {
+            await api.post('/tasks/reorder', {
+              columnId,
+              items: Array.from(changedCards).map((id) => ({
+                id,
+                position: updatedPositions.get(id)!,
+              })),
+            });
           }
         } catch (err: any) {
           console.error('Failed to reorder cards', err);
-          set({ cards: previousCards });
+          set({ cards: rollbackCards ?? previousCards });
         }
       },
+
+      restoreCards: (cards) => set({ cards }),
 
       setSearchQuery: (query) => set({ searchQuery: query }),
       setFilterLabel: (labelId) => set({ filterLabel: labelId }),
