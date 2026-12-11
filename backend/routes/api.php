@@ -16,6 +16,7 @@ use App\Http\Controllers\API\UserController;
 use App\Http\Controllers\API\MeetingController;
 use App\Http\Controllers\API\TaskWeightController;
 use App\Http\Controllers\API\ExportController;
+use App\Http\Controllers\API\AssessmentController;
 use App\Http\Controllers\API\AvicennaWayController;
 use App\Http\Controllers\API\DashboardController;
 
@@ -27,12 +28,12 @@ Route::middleware('throttle:auth')->group(function () {
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'getMe']);
     Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
-    
+
     // Timeline Spreadsheet Export Routes
     Route::get('/export/timeline-data', [ExportController::class, 'timelineData']);
     Route::get('/export/users', [ExportController::class, 'availableUsers']);
     Route::get('/users/collaborators', [UserController::class, 'collaborators']);
-    
+
     Route::get('/tasks/my-jobs', [TaskController::class, 'myJobs']);
     Route::post('/tasks/reorder', [TaskController::class, 'reorder']);
     Route::apiResource('tasks', TaskController::class);
@@ -54,6 +55,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/avicenna-way/{category}', [AvicennaWayController::class, 'update']);
     Route::post('/avicenna-way/{category}/analyze', [AvicennaWayController::class, 'analyze'])
         ->middleware('throttle:ai');
+
+    Route::prefix('assessment')->group(function () {
+        Route::get('/departments', [AssessmentController::class, 'departments']);
+        Route::get('/individuals', [AssessmentController::class, 'individuals']);
+        Route::get('/reports', [AssessmentController::class, 'reports']);
+        Route::get('/report-details', [AssessmentController::class, 'reportDetails']);
+        Route::put('/weights', [AssessmentController::class, 'updateWeights']);
+        Route::put('/board-accuracy/{boardId}', [AssessmentController::class, 'updateBoardAccuracy']);
+        Route::put('/notes', [AssessmentController::class, 'updateNote']);
+    });
 
     // Custom Routes for Frontend compatibility
     Route::apiResource('users', UserController::class);

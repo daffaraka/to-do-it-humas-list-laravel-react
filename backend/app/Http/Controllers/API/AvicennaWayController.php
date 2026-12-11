@@ -282,24 +282,44 @@ class AvicennaWayController extends Controller
 
     public function report(Request $request)
     {
-        $payload = ResponseCache::rememberForVisibility(
+        $isAssessmentMode = $request->input('mode') === 'assessment';
+        $monthInput = trim((string) $request->input('month', ''));
+        $month = preg_match('/^\d{4}-\d{2}$/', $monthInput) ? $monthInput : null;
+        $memberId = $isAssessmentMode ? trim((string) $request->input('member_id', '')) : '';
+
+        return response()->json($this->buildReportData($request->user(), $month, $isAssessmentMode, $memberId));
+    }
+
+    public function buildReportData(
+        User $user,
+        ?string $month = null,
+        bool $isAssessmentMode = false,
+        string $memberId = '',
+    ): array {
+        $monthCacheSegment = $month ?? 'all';
+        $memberCacheSegment = $memberId !== '' ? ":member:{$memberId}" : '';
+        $cacheKey = ($isAssessmentMode ? "report:assessment:{$monthCacheSegment}" : "report:{$monthCacheSegment}") . $memberCacheSegment;
+
+        return ResponseCache::rememberForVisibility(
             ResponseCache::NS_AVICENNA,
-            $request->user(),
-            'report',
+            $user,
+            $cacheKey,
             60,
-            function () use ($request): array {
+            function () use ($user, $isAssessmentMode, $month, $memberId): array {
                 $visibleUsers = DepartmentVisibility::apply(
                     User::query()->with(['role:id,name', 'department:id,name']),
-                    $request->user(),
+                    $user,
                 )->orderBy('name')->get();
 
-                $userByName = $visibleUsers->keyBy(fn (User $user) => $this->normalizePersonName($user->name));
+                $userByName = $visibleUsers->keyBy(fn (User $visibleUser) => $this->normalizePersonName($visibleUser->name));
                 $sheetsByCategory = AvicennaWaySheet::query()
+                    ->select(['id', 'category', 'columns', 'rows'])
                     ->whereIn('user_id', $visibleUsers->pluck('id'))
                     ->get()
                     ->groupBy('category');
 
                 $people = [];
+                $availableMonths = [];
                 foreach (self::CATEGORIES as $category) {
                     $sources = $sheetsByCategory->get($category, collect());
                     if ($sources->isEmpty()) {
@@ -307,7 +327,15 @@ class AvicennaWayController extends Controller
                     }
 
                     $deduplicated = $this->deduplicateCategorySheets($sources, $this->defaults($category)['columns']);
-                    $this->accumulateCategoryRows($people, $category, $deduplicated['columns'], $deduplicated['rows'], $userByName);
+                    $this->accumulateCategoryRows(
+                        $people,
+                        $category,
+                        $deduplicated['columns'],
+                        $deduplicated['rows'],
+                        $userByName,
+                        $month,
+                        $availableMonths,
+                    );
                 }
 
                 // Include team members from the role directory even when they have no entries yet.
@@ -320,16 +348,69 @@ class AvicennaWayController extends Controller
                 $categoryTotals = $this->buildCategoryTotals($people);
                 $this->populateMissingDates($people, $categoryTotals);
                 $roleGroups = $this->buildRoleGroups($people);
+                $sortedMonths = array_keys($availableMonths);
+                rsort($sortedMonths);
+
+                if ($isAssessmentMode) {
+                    return [
+                        'categories' => self::CATEGORIES,
+                        'month' => $month ?? 'all',
+                        'available_months' => $sortedMonths,
+                        'roles' => $this->compactRoleGroupsForAssessment($roleGroups, $memberId),
+                    ];
+                }
 
                 return [
                     'categories' => self::CATEGORIES,
+                    'month' => $month ?? 'all',
+                    'available_months' => $sortedMonths,
                     'category_totals' => $categoryTotals,
                     'roles' => $roleGroups,
                 ];
             },
         );
+    }
 
-        return response()->json($payload);
+    private function compactRoleGroupsForAssessment(array $roleGroups, string $memberId = ''): array
+    {
+        $groups = [];
+        foreach ($roleGroups as $roleGroup) {
+            $members = [];
+            foreach ($roleGroup['members'] ?? [] as $member) {
+                if ($memberId !== '' && ($member['id'] ?? '') !== $memberId) {
+                    continue;
+                }
+
+                $categories = [];
+                foreach ($member['categories'] ?? [] as $category => $stats) {
+                    $categories[$category] = [
+                        'entries' => (int) ($stats['entries'] ?? 0),
+                        'favorite_points' => (int) ($stats['favorite_points'] ?? 0),
+                        'logged_count' => count($stats['dates'] ?? []),
+                        'missing_dates' => $stats['missing_dates'] ?? [],
+                        'logs' => array_values(array_filter(
+                            $stats['logs'] ?? [],
+                            static fn (array $log): bool => (bool) ($log['favorite'] ?? false),
+                        )),
+                    ];
+                }
+
+                $members[] = [
+                    'id' => $member['id'],
+                    'name' => $member['name'],
+                    'department' => $member['department'] ?? null,
+                    'categories' => $categories,
+                ];
+            }
+
+            if ($members !== []) {
+                $groups[] = [
+                    'members' => $members,
+                ];
+            }
+        }
+
+        return $groups;
     }
 
     private function accumulateCategoryRows(
@@ -338,6 +419,8 @@ class AvicennaWayController extends Controller
         array $columns,
         array $rows,
         Collection $userByName,
+        ?string $month = null,
+        array &$availableMonths = [],
     ): void {
         $indices = $this->resolveColumnIndices($columns);
 
@@ -351,6 +434,15 @@ class AvicennaWayController extends Controller
                 ? ''
                 : trim((string) ($row[$indices['behavior']] ?? ''));
             if ($behavior === '') {
+                continue;
+            }
+
+            $date = trim((string) ($row[$indices['date']] ?? ''));
+            $normalizedDate = $this->normalizeDateKey($date);
+            if ($normalizedDate !== null) {
+                $availableMonths[substr($normalizedDate, 0, 7)] = true;
+            }
+            if ($month !== null && ($normalizedDate === null || substr($normalizedDate, 0, 7) !== $month)) {
                 continue;
             }
 
@@ -376,8 +468,6 @@ class AvicennaWayController extends Controller
                 $entry['analyzed']++;
             }
 
-            $date = trim((string) ($row[$indices['date']] ?? ''));
-            $normalizedDate = $this->normalizeDateKey($date);
             $entry['logs'][] = [
                 'date' => $normalizedDate ?: $date,
                 'behavior' => $behavior,

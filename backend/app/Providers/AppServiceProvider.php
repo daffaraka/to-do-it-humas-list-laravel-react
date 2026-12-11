@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\AssessmentBoardAccuracy;
+use App\Models\AssessmentNote;
+use App\Models\AssessmentSetting;
 use App\Models\AvicennaWaySheet;
 use App\Models\Board;
 use App\Models\Checklist;
@@ -69,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $invalidate(
-            [Meeting::class, Notification::class],
+            [Meeting::class, Notification::class, AssessmentSetting::class, AssessmentBoardAccuracy::class, AssessmentNote::class],
             [ResponseCache::NS_WORKSPACE]
         );
     }
