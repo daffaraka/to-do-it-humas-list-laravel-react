@@ -17,17 +17,20 @@ class KpiController extends Controller
         $user = $request->user();
         $compact = $request->boolean('compact');
         $deptScope = $request->boolean('department_scope');
-        $cacheSuffix = 'kpis:' . ($deptScope ? 'dept' : 'std') . ':' . ($compact ? 'compact' : 'full');
+        $mode = $request->input('mode') === 'assessment' ? 'assessment' : 'full';
+        $cacheSuffix = 'kpis:' . ($deptScope ? 'dept' : 'std') . ':' . ($compact ? 'compact' : 'full') . ':' . $mode;
 
         $payload = ResponseCache::rememberForVisibility(
             ResponseCache::NS_WORKSPACE,
             $user,
             $cacheSuffix,
             60,
-            function () use ($user, $compact, $deptScope): array {
-                $query = $compact
-                    ? Kpi::with(['department:id,name'])->select(['id', 'title', 'description', 'department_id', 'user_id', 'target_date', 'bobot_kpi', 'created_at', 'updated_at'])
-                    : Kpi::with(['boards.tasks.collaborators.department', 'boards.user:id,name', 'department:id,name']);
+            function () use ($user, $compact, $deptScope, $mode): array {
+                $query = $mode === 'assessment'
+                    ? Kpi::with(['department:id,name'])->select(['id', 'title', 'department_id'])
+                    : ($compact
+                        ? Kpi::with(['department:id,name'])->select(['id', 'title', 'description', 'department_id', 'user_id', 'target_date', 'bobot_kpi', 'created_at', 'updated_at'])
+                        : Kpi::with(['boards.tasks.collaborators.department', 'boards.user:id,name', 'department:id,name']));
 
                 $query = $deptScope
                     ? DepartmentVisibility::applyDepartmentAssessment($query, $user)

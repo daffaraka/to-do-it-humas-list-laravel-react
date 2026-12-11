@@ -13,17 +13,31 @@ class BoardController extends Controller
     public function index(Request $request) {
         $user = $request->user();
         $scope = $request->boolean('department_scope') ? 'dept' : 'std';
+        $mode = $request->input('mode') === 'assessment' ? 'assessment' : 'full';
         $ownedOnly = $request->boolean('owned_only');
         $isAdmin = strtolower((string) $user->role?->name) === 'admin';
 
-        $resolver = function () use ($request, $user, $ownedOnly, $isAdmin): array {
-            $query = Board::with([
-                'tasks.collaborators.department',
-                'user:id,name',
-                'department:id,name',
-                'kategoriProgram:id,name',
-                'kpi:id,title,bobot_kpi',
-            ]);
+        $resolver = function () use ($request, $user, $ownedOnly, $isAdmin, $mode): array {
+            $isAssessment = $mode === 'assessment';
+            $query = $isAssessment
+                ? Board::with([
+                    'department:id,name',
+                    'kpi:id,title',
+                ])->select([
+                    'id',
+                    'title',
+                    'kpi_id',
+                    'department_id',
+                    'start_date',
+                    'bobot_board',
+                ])
+                : Board::with([
+                    'tasks.collaborators.department',
+                    'user:id,name',
+                    'department:id,name',
+                    'kategoriProgram:id,name',
+                    'kpi:id,title,bobot_kpi',
+                ]);
 
             if ($ownedOnly && !$isAdmin) {
                 $query->where(function ($boardQuery) use ($user) {
@@ -49,13 +63,15 @@ class BoardController extends Controller
             }
 
             $boards = $query->get();
-            $boards->each->append('score');
+            if (!$isAssessment) {
+                $boards->each->append('score');
+            }
             return $boards->toArray();
         };
 
         $payload = ($ownedOnly && !$isAdmin)
-            ? ResponseCache::rememberForUser(ResponseCache::NS_WORKSPACE, $user, "boards:owned:{$scope}", 60, $resolver)
-            : ResponseCache::rememberForVisibility(ResponseCache::NS_WORKSPACE, $user, "boards:{$scope}", 60, $resolver);
+            ? ResponseCache::rememberForUser(ResponseCache::NS_WORKSPACE, $user, "boards:owned:{$scope}:{$mode}", 60, $resolver)
+            : ResponseCache::rememberForVisibility(ResponseCache::NS_WORKSPACE, $user, "boards:{$scope}:{$mode}", 60, $resolver);
 
         return response()->json($payload);
     }
