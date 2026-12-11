@@ -21,40 +21,43 @@ import {
 import { id } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Printer, Search, Info } from "lucide-react";
 import { useKanban } from "../store/kanbanStore";
-import { useKpiStore } from "../store/kpiStore";
+import { useShallow } from "zustand/react/shallow";
+import { cachedGet } from "../lib/api";
 import { CardModal } from "./modal/CardModal";
-import type { Card } from "../types";
+import type { Card, Kpi } from "../types";
 import { AVAILABLE_LABELS } from "../types";
 import { useSearchParams } from "react-router-dom";
 import { getRecurrenceEnd } from "../lib/recurrence";
 
 export function CalendarView() {
-  const { cards, activeDepartment, departments, boards, fetchCardsByDateRange, isLoading } = useKanban();
-  const { kpis, fetchKpis } = useKpiStore();
+  const { cards, activeDepartment, departments, boards, fetchCardsByDateRange, isCardsLoading } = useKanban(
+    useShallow((state) => ({
+      cards: state.cards,
+      activeDepartment: state.activeDepartment,
+      departments: state.departments,
+      boards: state.boards,
+      fetchCardsByDateRange: state.fetchCardsByDateRange,
+      isCardsLoading: state.isCardsLoading,
+    })),
+  );
+  const [kpis, setKpis] = useState<Kpi[]>([]);
   const [searchParams] = useSearchParams();
   const calendarType = searchParams.get('type');
 
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [isTransitioning, setIsTransitioning] = useState(false);
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
   const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
   const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
-  useEffect(() => {
-    setIsTransitioning(true);
-    const timer = setTimeout(() => {
-      setIsTransitioning(false);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [calendarType]);
-
-  const showLoading = isLoading || isTransitioning;
+  const showLoading = isCardsLoading;
 
   useEffect(() => {
-    fetchKpis();
-  }, [fetchKpis]);
+    cachedGet<Kpi[]>("/kpis?compact=1")
+      .then((res) => setKpis(Array.isArray(res.data) ? res.data : []))
+      .catch(console.error);
+  }, []);
 
   // Use ref to hold latest fetch fn — prevents useEffect re-triggering when store reference changes
   const fetchCardsByDateRangeRef = useRef(fetchCardsByDateRange);

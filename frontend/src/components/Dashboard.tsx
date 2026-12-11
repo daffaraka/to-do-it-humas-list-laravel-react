@@ -8,11 +8,27 @@ import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { useKpiStore } from '../store/kpiStore';
 import { DashboardSkeleton } from './Skeleton';
+import { useShallow } from 'zustand/react/shallow';
 
 export function Dashboard() {
   const navigate = useNavigate();
-  const { boards, fetchBoards, setActiveBoardId, createBoard, isLoading, departments, fetchDepartments } = useKanban();
-  const { kpis, fetchKpis } = useKpiStore();
+  const { boards, fetchBoards, setActiveBoardId, createBoard, isBoardsLoading, departments, fetchDepartments } = useKanban(
+    useShallow((state) => ({
+      boards: state.boards,
+      fetchBoards: state.fetchBoards,
+      setActiveBoardId: state.setActiveBoardId,
+      createBoard: state.createBoard,
+      isBoardsLoading: state.isBoardsLoading,
+      departments: state.departments,
+      fetchDepartments: state.fetchDepartments,
+    })),
+  );
+  const { kpis, fetchKpis } = useKpiStore(
+    useShallow((state) => ({
+      kpis: state.kpis,
+      fetchKpis: state.fetchKpis,
+    })),
+  );
   const [isCreating, setIsCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -68,7 +84,7 @@ export function Dashboard() {
     }
   };
 
-  if (isLoading && boards.length === 0) {
+  if (isBoardsLoading && boards.length === 0) {
     return <DashboardSkeleton />;
   }
 

@@ -1751,8 +1751,8 @@ export default function AssessmentDashboardPage() {
     Promise.all([
       cachedGet<any[]>("/users?department_scope=1"),
       cachedGet<any[]>("/boards?department_scope=1"),
-      cachedGet<any[]>("/kpis?department_scope=1"),
-      cachedGet<any[]>("/tasks?department_scope=1"),
+      cachedGet<any[]>("/kpis?department_scope=1&compact=1"),
+      cachedGet<any[]>("/tasks?department_scope=1&compact=1"),
     ])
       .then(([usersResponse, boardsResponse, kpisResponse, tasksResponse]) => {
         if (!active) return;

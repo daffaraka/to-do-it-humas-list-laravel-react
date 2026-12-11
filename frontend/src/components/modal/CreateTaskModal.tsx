@@ -9,7 +9,8 @@ import { format } from "date-fns";
 import { X, Type, FileText, User, Calendar, Briefcase, Users, Tag, Repeat2 } from "lucide-react";
 import type { ColumnId } from "../../types";
 import { useKanban } from "../../store/kanbanStore";
-import api from "../../lib/api";
+import { useShallow } from "zustand/react/shallow";
+import api, { cachedGet } from "../../lib/api";
 import { useEffect } from "react";
 import { getRecurrenceEnd } from "@/lib/recurrence";
 
@@ -19,7 +20,12 @@ interface CreateTaskModalProps {
 }
 
 export function CreateTaskModal({ columnId, onClose }: CreateTaskModalProps) {
-  const { addCard, labels } = useKanban();
+  const { addCard, labels } = useKanban(
+    useShallow((state) => ({
+      addCard: state.addCard,
+      labels: state.labels,
+    })),
+  );
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("low");
@@ -35,7 +41,7 @@ export function CreateTaskModal({ columnId, onClose }: CreateTaskModalProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    api.get("/users/collaborators").then((res) => {
+    cachedGet<any[]>("/users/collaborators").then((res) => {
       setUsers(res.data);
     }).catch(console.error);
   }, []);

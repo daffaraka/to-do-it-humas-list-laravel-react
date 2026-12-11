@@ -43,7 +43,7 @@ const occurrenceDates = (card: Card) => {
 };
 
 export function RecurringTasksBoard({ cards }: { cards: Card[] }) {
-  const { updateCard } = useKanban();
+  const updateCard = useKanban((state) => state.updateCard);
   const user = useAuthStore((state) => state.user);
   const [localStatuses, setLocalStatuses] = useState<Record<string, Record<string, any>>>({});
   const [accuracyRatings, setAccuracyRatings] = useState<Record<string, number>>(() => {

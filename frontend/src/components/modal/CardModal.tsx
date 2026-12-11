@@ -23,9 +23,10 @@ import { COLUMNS } from "../../types";
 import type { Card, ColumnId } from "../../types";
 import { useKanban } from "../../store/kanbanStore";
 import { useAuthStore } from "../../store/authStore";
+import { useShallow } from "zustand/react/shallow";
 import { getRecurrenceEnd } from "@/lib/recurrence";
 import { v4 as uuidv4 } from "uuid";
-import api from "../../lib/api";
+import api, { cachedGet } from "../../lib/api";
 import type { Comment } from "../../types";
 
 interface CardModalProps {
@@ -34,7 +35,14 @@ interface CardModalProps {
 }
 
 export function CardModal({ card, onClose }: CardModalProps) {
-  const { updateCard, deleteCard, moveCard, labels: storeLabels } = useKanban();
+  const { updateCard, deleteCard, moveCard, storeLabels } = useKanban(
+    useShallow((state) => ({
+      updateCard: state.updateCard,
+      deleteCard: state.deleteCard,
+      moveCard: state.moveCard,
+      storeLabels: state.labels,
+    })),
+  );
   const [title, setTitle] = useState(card.title);
   const [description, setDescription] = useState(card.description);
   const [newChecklistText, setNewChecklistText] = useState("");
@@ -64,6 +72,12 @@ export function CardModal({ card, onClose }: CardModalProps) {
   }, [currentUser, card.pic, card.collaborators]);
 
   useEffect(() => {
+    cachedGet<any[]>("/users/collaborators")
+      .then((res) => setUsers(res.data))
+      .catch(console.error);
+  }, []);
+
+  useEffect(() => {
     if (activeTab === "comments") {
       api
         .get(`/tasks/${card.id}/comments`)
@@ -71,14 +85,11 @@ export function CardModal({ card, onClose }: CardModalProps) {
         .catch(console.error);
     }
     if (activeTab === "histories") {
-       api.get(`/tasks/${card.id}`)
-          .then((res) => setHistories(res.data.histories || []))
-          .catch(console.error);
+      api
+        .get(`/tasks/${card.id}`)
+        .then((res) => setHistories(res.data.histories || []))
+        .catch(console.error);
     }
-    api
-      .get("/users/collaborators")
-      .then((res) => setUsers(res.data))
-      .catch(console.error);
   }, [activeTab, card.id]);
 
   useEffect(() => {

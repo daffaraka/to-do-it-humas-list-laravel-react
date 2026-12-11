@@ -8,37 +8,48 @@ const api = axios.create({
 
 const CACHE_PREFIX = 'timepro-api-cache:';
 const DEFAULT_CACHE_TTL = 30_000;
+const FRESH_WINDOW_MS = 5_000;
 const cacheRequests = new Map<string, Promise<AxiosResponse>>();
+let cacheGeneration = 0;
 
 type CachedResponse<T> = {
   expiresAt: number;
+  freshUntil: number;
   data: T;
 };
 
-const cacheKey = (url: string) => `${CACHE_PREFIX}${url}`;
+const getAuthCacheScope = (): string => {
+  const user = useAuthStore.getState().user;
+  if (!user) return 'anon';
+  return `${user.id}:${user.role?.id || 'none'}`;
+};
 
-const readCache = <T,>(url: string): T | null => {
+const scopedCacheKey = (url: string): string => `${CACHE_PREFIX}${getAuthCacheScope()}:${url}`;
+
+const readCache = <T,>(key: string): CachedResponse<T> | null => {
   if (typeof window === 'undefined') return null;
 
   try {
-    const raw = sessionStorage.getItem(cacheKey(url));
+    const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const cached = JSON.parse(raw) as CachedResponse<T>;
-    if (cached.expiresAt <= Date.now()) {
-      sessionStorage.removeItem(cacheKey(url));
+    if (!cached || cached.expiresAt <= Date.now()) {
+      sessionStorage.removeItem(key);
       return null;
     }
-    return cached.data;
+    return cached;
   } catch {
     return null;
   }
 };
 
-const writeCache = <T,>(url: string, data: T, ttl: number) => {
+const writeCache = <T,>(key: string, data: T, ttl: number) => {
   if (typeof window === 'undefined') return;
   try {
-    sessionStorage.setItem(cacheKey(url), JSON.stringify({
-      expiresAt: Date.now() + ttl,
+    const now = Date.now();
+    sessionStorage.setItem(key, JSON.stringify({
+      expiresAt: now + ttl,
+      freshUntil: now + Math.min(FRESH_WINDOW_MS, ttl),
       data,
     } satisfies CachedResponse<T>));
   } catch {
@@ -47,45 +58,51 @@ const writeCache = <T,>(url: string, data: T, ttl: number) => {
 };
 
 export const clearApiCache = () => {
+  cacheGeneration += 1;
+  cacheRequests.clear();
   if (typeof window === 'undefined') return;
   Object.keys(sessionStorage)
     .filter((key) => key.startsWith(CACHE_PREFIX))
     .forEach((key) => sessionStorage.removeItem(key));
 };
 
-/** Return the last response immediately, while refreshing it in the background. */
+/** Return fresh cached data without extra traffic, or serve stale cache while refreshing in background. */
 export const cachedGet = async <T = unknown>(url: string, ttl = DEFAULT_CACHE_TTL): Promise<AxiosResponse<T>> => {
-  // These responses depend on the logged-in user's role/department visibility.
-  // Reusing a session cache here can show data from a previous role selection.
-  if (/^\/(users|boards|departments|tasks|kpis)(\/|\?|$)/.test(url)) {
-    return api.get<T>(url);
-  }
+  const key = scopedCacheKey(url);
+  const cached = readCache<T>(key);
 
-  const cached = readCache<T>(url);
   if (cached !== null) {
-    if (!cacheRequests.has(url)) {
+    const isFresh = cached.freshUntil > Date.now();
+    if (!isFresh && !cacheRequests.has(key)) {
+      const requestGen = cacheGeneration;
       const refresh = api.get<T>(url)
         .then((response) => {
-          writeCache(url, response.data, ttl);
+          if (requestGen === cacheGeneration) {
+            writeCache(key, response.data, ttl);
+          }
           return response;
         })
-        .finally(() => cacheRequests.delete(url));
-      cacheRequests.set(url, refresh as Promise<AxiosResponse>);
+        .catch(() => ({ data: cached.data }) as AxiosResponse<T>)
+        .finally(() => cacheRequests.delete(key));
+      cacheRequests.set(key, refresh as Promise<AxiosResponse>);
     }
-    return { data: cached } as AxiosResponse<T>;
+    return { data: cached.data } as AxiosResponse<T>;
   }
 
-  if (!cacheRequests.has(url)) {
+  if (!cacheRequests.has(key)) {
+    const requestGen = cacheGeneration;
     const request = api.get<T>(url)
       .then((response) => {
-        writeCache(url, response.data, ttl);
+        if (requestGen === cacheGeneration) {
+          writeCache(key, response.data, ttl);
+        }
         return response;
       })
-      .finally(() => cacheRequests.delete(url));
-    cacheRequests.set(url, request as Promise<AxiosResponse>);
+      .finally(() => cacheRequests.delete(key));
+    cacheRequests.set(key, request as Promise<AxiosResponse>);
   }
 
-  return cacheRequests.get(url) as Promise<AxiosResponse<T>>;
+  return cacheRequests.get(key) as Promise<AxiosResponse<T>>;
 };
 
 api.interceptors.request.use((config) => {

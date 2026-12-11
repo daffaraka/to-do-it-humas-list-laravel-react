@@ -19,13 +19,26 @@ interface AuthState {
   logout: () => void;
 }
 
+const clearSessionApiCache = () => {
+  if (typeof window === 'undefined') return;
+  Object.keys(sessionStorage)
+    .filter((key) => key.startsWith('timepro-api-cache:'))
+    .forEach((key) => sessionStorage.removeItem(key));
+};
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
       token: null,
-      setAuth: (user, token) => set({ user, token }),
-      logout: () => set({ user: null, token: null }),
+      setAuth: (user, token) => {
+        clearSessionApiCache();
+        set({ user, token });
+      },
+      logout: () => {
+        clearSessionApiCache();
+        set({ user: null, token: null });
+      },
     }),
     {
       name: 'auth-storage',

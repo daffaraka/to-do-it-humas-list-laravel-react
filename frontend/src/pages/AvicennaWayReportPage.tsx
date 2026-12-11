@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { HeartHandshake, Loader2, RefreshCw, Users } from "lucide-react";
-import api from "@/lib/api";
+import api, { cachedGet, clearApiCache } from "@/lib/api";
 
 const CATEGORY_COLORS: Record<string, string> = {
   Integritas: "text-blue-500 bg-blue-500/10 border-blue-500/20",
@@ -40,11 +40,16 @@ export default function AvicennaWayReportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = async (forceRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.get<Partial<Report>>("/avicenna-way/report", { timeout: 8000 });
+      if (forceRefresh) {
+        clearApiCache();
+      }
+      const response = forceRefresh
+        ? await api.get<Partial<Report>>("/avicenna-way/report", { timeout: 8000 })
+        : await cachedGet<Partial<Report>>("/avicenna-way/report");
       const data = response.data || {};
       setReport({
         categories: Array.isArray(data.categories) ? data.categories : [],
@@ -72,7 +77,7 @@ export default function AvicennaWayReportPage() {
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-textPrimary">Dashboard Avicenna Way</h1>
             <p className="mt-2 max-w-3xl text-sm text-textSecondary">Ringkasan penilaian perilaku berdasarkan anggota tim dan role yang dapat Anda lihat.</p>
           </div>
-          <button onClick={() => void load()} className="inline-flex items-center gap-2 self-start rounded-xl border border-borderBase bg-bgSecondary px-3 py-2 text-sm text-textSecondary hover:text-textPrimary lg:self-auto"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</button>
+          <button onClick={() => void load(true)} className="inline-flex items-center gap-2 self-start rounded-xl border border-borderBase bg-bgSecondary px-3 py-2 text-sm text-textSecondary hover:text-textPrimary lg:self-auto"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh</button>
         </div>
 
         {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-500">{error}</div>}

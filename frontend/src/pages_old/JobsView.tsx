@@ -3,15 +3,23 @@
 import React, { useEffect } from 'react';
 import { useKanban } from '../store/kanbanStore';
 import { COLUMNS } from '../types';
+import { useShallow } from 'zustand/react/shallow';
 
 export const JobsView: React.FC = () => {
-  const { myJobs, fetchMyJobs, isLoading, error } = useKanban();
+  const { myJobs, fetchMyJobs, isMyJobsLoading, error } = useKanban(
+    useShallow((state) => ({
+      myJobs: state.myJobs,
+      fetchMyJobs: state.fetchMyJobs,
+      isMyJobsLoading: state.isMyJobsLoading,
+      error: state.error,
+    })),
+  );
 
   useEffect(() => {
     fetchMyJobs();
   }, [fetchMyJobs]);
 
-  if (isLoading) return <div className="p-6 text-center text-textSecondary">Memuat pekerjaan saya...</div>;
+  if (isMyJobsLoading) return <div className="p-6 text-center text-textSecondary">Memuat pekerjaan saya...</div>;
   if (error) return <div className="p-6 text-center text-red-500">{error}</div>;
 
   return (

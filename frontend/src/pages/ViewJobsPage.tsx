@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { useKanban } from "@/store/kanbanStore";
+import { useShallow } from "zustand/react/shallow";
 import { cachedGet } from "@/lib/api";
 import {
   Calendar,
@@ -14,71 +15,81 @@ import { ExportTimelineButton } from "@/components/export-timeline/ExportTimelin
 
 export default function ViewJobsPage() {
   const navigate = useNavigate();
-  const { cards, fetchAllCards, isLoading } = useKanban();
+  const { cards, fetchAllCards, isCardsLoading } = useKanban(
+    useShallow((state) => ({
+      cards: state.cards,
+      fetchAllCards: state.fetchAllCards,
+      isCardsLoading: state.isCardsLoading,
+    })),
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedPics, setExpandedPics] = useState<Record<string, boolean>>({});
   const [picMonthFilters, setPicMonthFilters] = useState<Record<string, string>>({});
   const [users, setUsers] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchAllCards();
+    fetchAllCards(true);
     cachedGet<any[]>('/users').then(res => setUsers(res.data)).catch(console.error);
   }, [fetchAllCards]);
 
-  const filteredCards = cards.filter((card: any) => {
-    const titleMatch = card.title
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase());
-    const picName =
-      typeof card.pic === "object" && card.pic !== null
-        ? (card.pic as any).name
-        : typeof card.pic === "string"
-          ? card.pic
-          : "";
-    const collaboratorNames = Array.isArray(card.collaborators)
-      ? card.collaborators.map((collaborator: any) => typeof collaborator === "object" ? collaborator?.name : collaborator).filter(Boolean)
-      : [];
-    const peopleMatch = [picName, ...collaboratorNames].some((name) => String(name).toLowerCase().includes(searchQuery.toLowerCase()));
-    return titleMatch || peopleMatch;
-  });
+  const filteredCards = useMemo(() => {
+    const normalizedQuery = searchQuery.toLowerCase();
+    return cards.filter((card: any) => {
+      const titleMatch = card.title.toLowerCase().includes(normalizedQuery);
+      const picName =
+        typeof card.pic === "object" && card.pic !== null
+          ? (card.pic as any).name
+          : typeof card.pic === "string"
+            ? card.pic
+            : "";
+      const collaboratorNames = Array.isArray(card.collaborators)
+        ? card.collaborators.map((collaborator: any) => typeof collaborator === "object" ? collaborator?.name : collaborator).filter(Boolean)
+        : [];
+      const peopleMatch = [picName, ...collaboratorNames].some((name) => String(name).toLowerCase().includes(normalizedQuery));
+      return titleMatch || peopleMatch;
+    });
+  }, [cards, searchQuery]);
 
-  // Group cards by PIC Name (Initialize with all users)
-  const groupedCards: Record<string, { userObj: any, cards: any[] }> = {};
+  const filteredGroups = useMemo(() => {
+    const groupedCards: Record<string, { userObj: any; cards: any[]; seenIds: Set<string> }> = {};
 
-  users.forEach((user) => {
-    groupedCards[user.name] = { userObj: user, cards: [] };
-  });
+    users.forEach((user) => {
+      groupedCards[user.name] = { userObj: user, cards: [], seenIds: new Set() };
+    });
 
-  const addCardToGroup = (name: string, userObj: any, card: any) => {
-    if (!groupedCards[name]) {
-      groupedCards[name] = { userObj, cards: [] };
-    }
-    if (!groupedCards[name].cards.some((existingCard: any) => existingCard.id === card.id)) {
-      groupedCards[name].cards.push(card);
-    }
-  };
+    const addCardToGroup = (name: string, userObj: any, card: any) => {
+      if (!groupedCards[name]) {
+        groupedCards[name] = { userObj, cards: [], seenIds: new Set() };
+      }
+      if (!groupedCards[name].seenIds.has(card.id)) {
+        groupedCards[name].seenIds.add(card.id);
+        groupedCards[name].cards.push(card);
+      }
+    };
 
-  filteredCards.forEach((card: any) => {
-    const picObj = typeof card.pic === "object" && card.pic !== null ? (card.pic as any) : null;
-    const picName = picObj ? picObj.name : typeof card.pic === "string" ? card.pic : "Belum Ditugaskan";
-    addCardToGroup(picName, picObj, card);
+    filteredCards.forEach((card: any) => {
+      const picObj = typeof card.pic === "object" && card.pic !== null ? (card.pic as any) : null;
+      const picName = picObj ? picObj.name : typeof card.pic === "string" ? card.pic : "Belum Ditugaskan";
+      addCardToGroup(picName, picObj, card);
 
-    // Collaborator juga memiliki task ini dalam workload personalnya.
-    // Simpan satu kali per orang agar tidak menggandakan hitungan pada user yang sama.
-    if (Array.isArray(card.collaborators)) {
-      card.collaborators.forEach((collaborator: any) => {
-        const collaboratorName = typeof collaborator === "object" ? collaborator?.name : collaborator;
-        if (!collaboratorName || collaboratorName === picName) return;
-        addCardToGroup(collaboratorName, typeof collaborator === "object" ? collaborator : null, card);
-      });
-    }
-  });
+      // Collaborator juga memiliki task ini dalam workload personalnya.
+      // Simpan satu kali per orang agar tidak menggandakan hitungan pada user yang sama.
+      if (Array.isArray(card.collaborators)) {
+        card.collaborators.forEach((collaborator: any) => {
+          const collaboratorName = typeof collaborator === "object" ? collaborator?.name : collaborator;
+          if (!collaboratorName || collaboratorName === picName) return;
+          addCardToGroup(collaboratorName, typeof collaborator === "object" ? collaborator : null, card);
+        });
+      }
+    });
 
-  const filteredGroups = Object.entries(groupedCards).filter(([picName, group]) => {
-    const picMatch = picName.toLowerCase().includes(searchQuery.toLowerCase());
-    const hasMatchingCards = group.cards.length > 0; // The cards are already filtered
-    return picMatch || hasMatchingCards || searchQuery === '';
-  });
+    const normalizedQuery = searchQuery.toLowerCase();
+    return Object.entries(groupedCards).filter(([picName, group]) => {
+      const picMatch = picName.toLowerCase().includes(normalizedQuery);
+      const hasMatchingCards = group.cards.length > 0;
+      return picMatch || hasMatchingCards || searchQuery === '';
+    });
+  }, [filteredCards, searchQuery, users]);
 
   const toggleExpand = (picName: string) => {
     setExpandedPics((prev) => ({
@@ -142,7 +153,7 @@ export default function ViewJobsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {isCardsLoading ? (
         <div className="flex justify-center items-center py-20">
           <div className="text-textSecondary">Memuat pekerjaan...</div>
         </div>

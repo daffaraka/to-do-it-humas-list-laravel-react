@@ -12,10 +12,12 @@ import {
   Tag,
 } from "lucide-react";
 import { MasterDataModal } from "../components/modal/MasterDataModal";
-import api from "../lib/api";
+import api, { cachedGet } from "../lib/api";
 import { useAuthStore } from "../store/authStore";
+import { useNavigate } from "react-router-dom";
 
 export function MasterData() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<
     | "users"
     | "departments"
@@ -44,7 +46,8 @@ export function MasterData() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const response = await api.get(`/${activeTab}`);
+      const endpoint = activeTab === "kpis" ? "/kpis?compact=1" : `/${activeTab}`;
+      const response = await cachedGet<any[]>(endpoint);
       setData(response.data);
     } catch (err: any) {
       setError(err.message || "Gagal memuat data");
@@ -83,7 +86,7 @@ export function MasterData() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => (window.location.hash = "")}
+              onClick={() => navigate("/")}
               className="p-2 hover:bg-bgGlass rounded-lg transition-colors text-textSecondary hover:text-textPrimary"
             >
               <ArrowLeft size={20} />

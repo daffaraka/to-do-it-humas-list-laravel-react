@@ -68,7 +68,7 @@ export function KanbanCard({ card, isOverlay }: KanbanCardProps) {
     }
   });
   const pointerDownPos = useRef<{x: number, y: number} | null>(null);
-  const { deleteCard } = useKanban();
+  const deleteCard = useKanban((state) => state.deleteCard);
   const user = useAuthStore((state) => state.user);
   
   let cardPicId = null;
