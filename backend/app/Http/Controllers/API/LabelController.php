@@ -4,13 +4,21 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\Label;
+use App\Support\ResponseCache;
 use Illuminate\Http\Request;
 
 class LabelController extends Controller
 {
     public function index()
     {
-        return response()->json(Label::orderBy('name')->get());
+        $labels = ResponseCache::rememberGlobal(
+            ResponseCache::NS_MASTER,
+            'labels:all',
+            120,
+            fn () => Label::orderBy('name')->get()->toArray(),
+        );
+
+        return response()->json($labels);
     }
 
     public function store(Request $request)

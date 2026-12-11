@@ -7,12 +7,21 @@ use App\Models\Department;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 
 class DepartmentController extends Controller
 {
     public function index(Request $request)
     {
-        return response()->json(DepartmentVisibility::apply(Department::query(), $request->user(), 'id')->get());
+        $departments = ResponseCache::rememberForVisibility(
+            ResponseCache::NS_MASTER,
+            $request->user(),
+            'departments',
+            120,
+            fn () => DepartmentVisibility::apply(Department::query(), $request->user(), 'id')->get()->toArray(),
+        );
+
+        return response()->json($departments);
     }
 
     public function store(Request $request)

@@ -4,11 +4,19 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Role;
+use App\Support\ResponseCache;
 
 class RoleController extends Controller
 {
     public function index() {
-        return response()->json(Role::with('viewDepartments:id,name')->get());
+        $roles = ResponseCache::rememberGlobal(
+            ResponseCache::NS_MASTER,
+            'roles:all',
+            120,
+            fn () => Role::with('viewDepartments:id,name')->get()->toArray(),
+        );
+
+        return response()->json($roles);
     }
 
     public function store(Request $request) {
@@ -19,6 +27,7 @@ class RoleController extends Controller
         ]);
         $role = Role::create(['name' => $validated['name']]);
         $role->viewDepartments()->sync($validated['department_ids'] ?? []);
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_MASTER, ResponseCache::NS_AVICENNA);
         return response()->json($role->load('viewDepartments:id,name'), 201);
     }
 
@@ -36,6 +45,7 @@ class RoleController extends Controller
         $model->update(['name' => $validated['name']]);
         if (array_key_exists('department_ids', $validated)) {
             $model->viewDepartments()->sync($validated['department_ids']);
+            ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_MASTER, ResponseCache::NS_AVICENNA);
         }
         return response()->json($model->load('viewDepartments:id,name'));
     }

@@ -19,10 +19,12 @@ use App\Http\Controllers\API\ExportController;
 use App\Http\Controllers\API\AvicennaWayController;
 use App\Http\Controllers\API\DashboardController;
 
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
+Route::middleware('throttle:auth')->group(function () {
+    Route::post('/auth/register', [AuthController::class, 'register']);
+    Route::post('/auth/login', [AuthController::class, 'login']);
+});
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'getMe']);
     Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
     
@@ -32,6 +34,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/users/collaborators', [UserController::class, 'collaborators']);
     
     Route::get('/tasks/my-jobs', [TaskController::class, 'myJobs']);
+    Route::post('/tasks/reorder', [TaskController::class, 'reorder']);
     Route::apiResource('tasks', TaskController::class);
     Route::apiResource('boards', BoardController::class);
     Route::apiResource('departments', DepartmentController::class);
@@ -39,6 +42,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('checklists', ChecklistController::class);
     Route::apiResource('task-labels', TaskLabelController::class);
     Route::apiResource('comments', CommentController::class);
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
     Route::apiResource('notifications', NotificationController::class);
     Route::apiResource('kpis', KpiController::class);
     Route::apiResource('kategori-program-kerja', \App\Http\Controllers\API\KategoriProgramKerjaController::class);
@@ -48,7 +52,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/avicenna-way', [AvicennaWayController::class, 'index']);
     Route::get('/avicenna-way/report', [AvicennaWayController::class, 'report']);
     Route::put('/avicenna-way/{category}', [AvicennaWayController::class, 'update']);
-    Route::post('/avicenna-way/{category}/analyze', [AvicennaWayController::class, 'analyze']);
+    Route::post('/avicenna-way/{category}/analyze', [AvicennaWayController::class, 'analyze'])
+        ->middleware('throttle:ai');
 
     // Custom Routes for Frontend compatibility
     Route::apiResource('users', UserController::class);

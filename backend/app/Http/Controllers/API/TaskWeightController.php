@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 
 use App\Models\TaskWeight;
+use App\Support\ResponseCache;
 use Illuminate\Http\Request;
 
 class TaskWeightController extends Controller
@@ -14,7 +15,14 @@ class TaskWeightController extends Controller
      */
     public function index()
     {
-        return response()->json(TaskWeight::all());
+        $weights = ResponseCache::rememberGlobal(
+            ResponseCache::NS_MASTER,
+            'task_weights:all',
+            120,
+            fn () => TaskWeight::all()->toArray(),
+        );
+
+        return response()->json($weights);
     }
 
     /**

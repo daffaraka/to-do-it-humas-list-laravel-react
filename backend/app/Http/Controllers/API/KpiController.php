@@ -8,16 +8,36 @@ use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 
 class KpiController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Kpi::with(['boards.tasks.collaborators.department', 'boards.user', 'department']);
-        $query = $request->boolean('department_scope')
-            ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
-            : DepartmentVisibility::apply($query, $request->user());
-        return response()->json($query->get());
+        $user = $request->user();
+        $compact = $request->boolean('compact');
+        $deptScope = $request->boolean('department_scope');
+        $cacheSuffix = 'kpis:' . ($deptScope ? 'dept' : 'std') . ':' . ($compact ? 'compact' : 'full');
+
+        $payload = ResponseCache::rememberForVisibility(
+            ResponseCache::NS_WORKSPACE,
+            $user,
+            $cacheSuffix,
+            60,
+            function () use ($user, $compact, $deptScope): array {
+                $query = $compact
+                    ? Kpi::with(['department:id,name'])->select(['id', 'title', 'description', 'department_id', 'user_id', 'target_date', 'bobot_kpi', 'created_at', 'updated_at'])
+                    : Kpi::with(['boards.tasks.collaborators.department', 'boards.user:id,name', 'department:id,name']);
+
+                $query = $deptScope
+                    ? DepartmentVisibility::applyDepartmentAssessment($query, $user)
+                    : DepartmentVisibility::apply($query, $user);
+
+                return $query->get()->toArray();
+            }
+        );
+
+        return response()->json($payload);
     }
 
     public function store(Request $request)

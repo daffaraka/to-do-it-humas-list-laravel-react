@@ -6,19 +6,40 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use App\Support\DepartmentVisibility;
+use App\Support\ResponseCache;
 
 class UserController extends Controller
 {
     public function index(Request $request) {
-        $query = User::with(['role.viewDepartments:id,name', 'department']);
-        $query = $request->boolean('department_scope')
-            ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
-            : DepartmentVisibility::apply($query, $request->user());
-        return response()->json($query->get());
+        $departmentScope = $request->boolean('department_scope') ? '1' : '0';
+
+        $users = ResponseCache::rememberForVisibility(
+            ResponseCache::NS_MASTER,
+            $request->user(),
+            "users:{$departmentScope}",
+            60,
+            function () use ($request): array {
+                $query = User::with(['role.viewDepartments:id,name', 'department']);
+                $query = $request->boolean('department_scope')
+                    ? DepartmentVisibility::applyDepartmentAssessment($query, $request->user())
+                    : DepartmentVisibility::apply($query, $request->user());
+
+                return $query->get()->toArray();
+            },
+        );
+
+        return response()->json($users);
     }
 
     public function collaborators() {
-        return response()->json(User::with(['role', 'department'])->get());
+        $users = ResponseCache::rememberGlobal(
+            ResponseCache::NS_MASTER,
+            'users:collaborators',
+            120,
+            fn () => User::with(['role', 'department'])->get()->toArray(),
+        );
+
+        return response()->json($users);
     }
 
     public function store(Request $request) {

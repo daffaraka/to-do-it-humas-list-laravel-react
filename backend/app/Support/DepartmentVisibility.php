@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Board;
+use App\Models\Kpi;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -42,5 +44,29 @@ class DepartmentVisibility
     public static function applyDepartmentAssessment(Builder $query, User $user, string $column = 'department_id'): Builder
     {
         return self::apply($query, $user, $column);
+    }
+
+    /**
+     * Resolve board IDs accessible within the user's department scope (direct
+     * board department or via parent WIG/KPI department) using flat indexed lookups.
+     */
+    public static function visibleBoardIds(User $user): ?array
+    {
+        $departmentIds = self::ids($user);
+        if ($departmentIds === null) {
+            return null;
+        }
+
+        $kpiIds = Kpi::query()->whereIn('department_id', $departmentIds)->pluck('id')->all();
+
+        return Board::query()
+            ->where(function (Builder $query) use ($departmentIds, $kpiIds) {
+                $query->whereIn('department_id', $departmentIds);
+                if ($kpiIds !== []) {
+                    $query->orWhereIn('kpi_id', $kpiIds);
+                }
+            })
+            ->pluck('id')
+            ->all();
     }
 }

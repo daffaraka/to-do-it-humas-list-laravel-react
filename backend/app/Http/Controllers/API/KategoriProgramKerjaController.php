@@ -4,13 +4,21 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\KategoriProgramKerja;
+use App\Support\ResponseCache;
 use Illuminate\Http\Request;
 
 class KategoriProgramKerjaController extends Controller
 {
     public function index()
     {
-        return response()->json(KategoriProgramKerja::all());
+        $items = ResponseCache::rememberGlobal(
+            ResponseCache::NS_MASTER,
+            'kategori_program_kerja:all',
+            120,
+            fn () => KategoriProgramKerja::all()->toArray(),
+        );
+
+        return response()->json($items);
     }
 
     public function store(Request $request)
