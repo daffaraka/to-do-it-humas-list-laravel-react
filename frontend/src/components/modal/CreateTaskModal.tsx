@@ -82,9 +82,10 @@ export function CreateTaskModal({ columnId, onClose }: CreateTaskModalProps) {
       collaboratorIds.forEach((id) => formData.append("collaborator_ids[]", id));
       selectedLabels.forEach((id) => formData.append("label_ids[]", id));
 
-      const { data } = await api.post("/tasks", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      // Let Axios/browser set the multipart boundary automatically. Setting
+      // Content-Type manually can cause Laravel to miss fields such as
+      // recurrence on some browsers.
+      const { data } = await api.post("/tasks", formData);
       
       const formattedData = {
         ...data,
@@ -158,7 +159,7 @@ export function CreateTaskModal({ columnId, onClose }: CreateTaskModalProps) {
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-textSecondary flex items-center gap-2">
                   <FileText size={14} className="text-indigo-400" />
-                  Deskripsi Singkat <span className="text-red-400">*</span>
+                  Deskripsi Pekerjaan <span className="text-red-400">*</span>
                 </label>
                 <textarea
                   value={description}

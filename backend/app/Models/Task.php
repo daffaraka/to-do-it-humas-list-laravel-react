@@ -79,11 +79,22 @@ class Task extends Model
         if ($end->lt($start)) return 1;
 
         return match ($this->recurrence) {
-            'daily' => $start->diffInDays($end) + 1,
+            'daily' => $this->countDailyOccurrences($start, $end),
             'weekly' => intdiv($start->diffInDays($end), 7) + 1,
             'monthly' => $this->countMonthlyOccurrences($start, $end),
             default => 1,
         };
+    }
+
+    private function countDailyOccurrences(Carbon $start, Carbon $end): int
+    {
+        $count = 0;
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            if (!$cursor->isWeekend()) $count++;
+            $cursor->addDay();
+        }
+        return $count;
     }
 
     private function countMonthlyOccurrences(Carbon $start, Carbon $end): int
@@ -107,7 +118,11 @@ class Task extends Model
 
         if (!$statuses) return $this->column_id === 'done' ? $occurrences : 0;
 
-        $explicitDone = collect($statuses)->filter(fn ($status) => $status === 'done')->count();
+        $explicitDone = collect($statuses)->filter(function ($status) {
+            return is_array($status)
+                ? ($status['status'] ?? null) === 'done'
+                : $status === 'done';
+        })->count();
         $explicitCount = count($statuses);
         $missingCount = max(0, $occurrences - $explicitCount);
 

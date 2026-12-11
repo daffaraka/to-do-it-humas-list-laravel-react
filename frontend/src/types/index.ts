@@ -73,7 +73,7 @@ export interface Card {
   dueDate: string | null;
   recurrence?: 'daily' | 'weekly' | 'monthly' | null;
   recurrenceCount?: number;
-  recurrenceStatuses?: Record<string, ColumnId> | null;
+  recurrenceStatuses?: Record<string, ColumnId | { status: ColumnId; completedAt?: string; note?: string }> | null;
   priority: 'low' | 'medium' | 'high';
   createdAt: string;
   updatedAt: string;

@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Edit2, Trash2, FileText, AlertTriangle } from "lucide-react";
+import { Edit2, Trash2, FileText, AlertTriangle, Star } from "lucide-react";
 import type { Card } from "../types";
 import { useState, useRef } from "react";
 import { CardModal } from "./modal/CardModal";
@@ -41,9 +41,32 @@ const PRIORITY_WEIGHTS = {
   high: 5,
 } as const;
 
+const BOARD_ACCURACY_STORAGE_KEY = "timepro-board-accuracy-ratings";
+const TASK_ASSESSMENT_NOTES_STORAGE_KEY = "timepro-task-assessment-notes";
+
 export function KanbanCard({ card, isOverlay }: KanbanCardProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
+  const [accuracyStars, setAccuracyStars] = useState(() => {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem(BOARD_ACCURACY_STORAGE_KEY) || "{}",
+      ) as Record<string, number>;
+      return Math.min(5, Math.max(1, Number(stored[card.boardId] || 5)));
+    } catch {
+      return 5;
+    }
+  });
+  const [assessmentNote, setAssessmentNote] = useState(() => {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem(TASK_ASSESSMENT_NOTES_STORAGE_KEY) || "{}",
+      ) as Record<string, string>;
+      return stored[card.id] || "";
+    } catch {
+      return "";
+    }
+  });
   const pointerDownPos = useRef<{x: number, y: number} | null>(null);
   const { deleteCard } = useKanban();
   const user = useAuthStore((state) => state.user);
@@ -85,6 +108,12 @@ export function KanbanCard({ card, isOverlay }: KanbanCardProps) {
   const cardPriority = (card.priority || "low").toLowerCase() as keyof typeof PRIORITY_COLORS;
   const priorityWeight = PRIORITY_WEIGHTS[cardPriority] ?? PRIORITY_WEIGHTS.low;
   const completedChecklist = checklist.filter((item) => item.completed).length;
+  const endDateValue = (card as any).endDate || card.end_date;
+  const dueDateValue = card.dueDate;
+  const completedOnTime = Boolean(
+    endDateValue && dueDateValue &&
+      new Date(endDateValue).getTime() <= new Date(`${dueDateValue}T23:59:59`).getTime(),
+  );
 
   if (isDragging && !isOverlay) {
     return (
@@ -262,6 +291,90 @@ export function KanbanCard({ card, isOverlay }: KanbanCardProps) {
             </div>
           )}
         </div>
+
+        {card.columnId === "done" && (
+          <div className="space-y-1.5 rounded-lg border border-amber-500/20 bg-amber-500/5 px-2 py-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-textSecondary">
+                Ketepatan Waktu
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <Star
+                    key={`punctuality-${index}`}
+                    size={14}
+                    className={index < (completedOnTime ? 5 : 0) ? "text-amber-500" : "text-slate-300"}
+                    fill={index < (completedOnTime ? 5 : 0) ? "currentColor" : "none"}
+                  />
+                ))}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-textSecondary">
+                Ketelitian ({accuracyStars * 20} poin)
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                {Array.from({ length: 5 }, (_, index) => {
+                  const star = index + 1;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setAccuracyStars(star);
+                        try {
+                          const stored = JSON.parse(
+                            window.localStorage.getItem(BOARD_ACCURACY_STORAGE_KEY) || "{}",
+                          ) as Record<string, number>;
+                          window.localStorage.setItem(
+                            BOARD_ACCURACY_STORAGE_KEY,
+                            JSON.stringify({ ...stored, [card.boardId]: star }),
+                          );
+                        } catch {
+                          // Keep the rating in memory if browser storage is unavailable.
+                        }
+                      }}
+                      className="rounded p-0.5 transition hover:bg-amber-500/10"
+                      aria-label={`Beri ${star} bintang ketelitian`}
+                    >
+                      <Star
+                        size={14}
+                        className={star <= accuracyStars ? "text-amber-500" : "text-slate-300"}
+                        fill={star <= accuracyStars ? "currentColor" : "none"}
+                      />
+                    </button>
+                  );
+                })}
+              </span>
+            </div>
+            <label className="block text-[10px] font-semibold text-textSecondary">
+              Catatan:
+              <input
+                type="text"
+                value={assessmentNote}
+                onChange={(event) => setAssessmentNote(event.target.value)}
+                onBlur={() => {
+                  try {
+                    const stored = JSON.parse(
+                      window.localStorage.getItem(TASK_ASSESSMENT_NOTES_STORAGE_KEY) || "{}",
+                    ) as Record<string, string>;
+                    window.localStorage.setItem(
+                      TASK_ASSESSMENT_NOTES_STORAGE_KEY,
+                      JSON.stringify({ ...stored, [card.id]: assessmentNote }),
+                    );
+                  } catch {
+                    // Keep the note in memory if browser storage is unavailable.
+                  }
+                }}
+                onClick={(event) => event.stopPropagation()}
+                placeholder="Tulis catatan penilaian..."
+                className="mt-1 w-full rounded-md border border-borderBase bg-bgPrimary px-2 py-1 text-[10px] font-normal text-textPrimary outline-none focus:border-amber-500"
+              />
+            </label>
+          </div>
+        )}
 
         {/* PIC & Collaborators Row */}
         {(card.pic || (card.collaborators && card.collaborators.length > 0)) && (() => {

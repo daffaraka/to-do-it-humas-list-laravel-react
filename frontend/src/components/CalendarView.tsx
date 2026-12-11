@@ -13,6 +13,7 @@ import {
   isSameDay,
   addDays,
   getDay,
+  isWeekend,
   differenceInDays,
   startOfDay,
   getDate,
@@ -309,7 +310,7 @@ export function CalendarView() {
 
         while (occurrenceDate <= endDate && occurrenceDate <= recurrenceEnd) {
           const matchesPattern =
-            card.recurrence === "daily" ||
+            (card.recurrence === "daily" && !isWeekend(occurrenceDate)) ||
             (card.recurrence === "weekly" && getDay(occurrenceDate) === getDay(baseDate)) ||
             (card.recurrence === "monthly" && getDate(occurrenceDate) === getDate(baseDate));
 
@@ -317,7 +318,10 @@ export function CalendarView() {
             const occurrenceKey = format(occurrenceDate, "yyyy-MM-dd");
             occurrences.push({
               ...card,
-              columnId: card.recurrenceStatuses?.[occurrenceKey] || card.columnId,
+              columnId:
+                (typeof card.recurrenceStatuses?.[occurrenceKey] === "object"
+                  ? card.recurrenceStatuses?.[occurrenceKey]?.status
+                  : card.recurrenceStatuses?.[occurrenceKey]) || card.columnId,
               _parsedDate: occurrenceDate,
               _calendarDate: occurrenceDate,
             });

@@ -182,7 +182,15 @@ class TaskController extends Controller
         if (array_key_exists('recurrence_statuses', $data) || array_key_exists('recurrenceStatuses', $data)) {
             $statuses = $data['recurrence_statuses'] ?? $data['recurrenceStatuses'];
             $request->merge(['recurrence_statuses' => $statuses]);
-            $request->validate(['recurrence_statuses' => 'nullable|array', 'recurrence_statuses.*' => 'in:new,progress,done']);
+            $request->validate(['recurrence_statuses' => 'nullable|array']);
+            foreach ($statuses ?? [] as $occurrenceStatus) {
+                $status = is_array($occurrenceStatus)
+                    ? ($occurrenceStatus['status'] ?? null)
+                    : $occurrenceStatus;
+                if (!in_array($status, ['new', 'progress', 'done'], true)) {
+                    abort(422, 'Status recurrence tidak valid.');
+                }
+            }
             $updateData['recurrence_statuses'] = $statuses;
         }
 

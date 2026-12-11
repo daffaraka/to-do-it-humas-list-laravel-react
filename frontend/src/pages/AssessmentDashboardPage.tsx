@@ -158,12 +158,77 @@ type AssessmentReportRow = AssessmentRow & {
   punctuality: number;
   punctualityCompleted: number;
   punctualityTotal: number;
+  accuracy: number;
   avicennaFavorites: number;
   avicennaDiscipline: number;
   avicennaFavoriteScore: number;
   avicennaScore: number;
   finalScore: number;
 };
+
+type AssessmentWeights = {
+  kpi: number;
+  punctuality: number;
+  accuracy: number;
+  avicenna: number;
+};
+
+const ASSESSMENT_WEIGHTS_STORAGE_KEY = "timepro-assessment-component-weights";
+const ASSESSMENT_NOTES_STORAGE_KEY = "timepro-assessment-individual-notes";
+const DEFAULT_ASSESSMENT_WEIGHTS: AssessmentWeights = {
+  kpi: 50,
+  punctuality: 30,
+  accuracy: 0,
+  avicenna: 20,
+};
+
+type BoardAccuracyRatings = Record<string, number>;
+
+const BOARD_ACCURACY_STORAGE_KEY = "timepro-board-accuracy-ratings";
+
+const getBoardAccuracyStars = (
+  boardId: string | undefined,
+  ratings: BoardAccuracyRatings,
+) => Math.min(5, Math.max(1, Number(ratings[boardId || ""] || 5)));
+
+const getBoardAccuracyPoints = (
+  boardId: string | undefined,
+  ratings: BoardAccuracyRatings,
+) => getBoardAccuracyStars(boardId, ratings) * 20;
+
+function AccuracyStars({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: number;
+  onChange?: (value: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label={`${value} dari 5 bintang`}>
+      {Array.from({ length: 5 }, (_, index) => {
+        const star = index + 1;
+        return (
+          <button
+            key={star}
+            type="button"
+            disabled={disabled || !onChange}
+            onClick={() => onChange?.(star)}
+            className={onChange ? "rounded p-0.5 transition hover:bg-amber-500/10" : "p-0.5"}
+            aria-label={`Beri ${star} bintang`}
+          >
+            <Star
+              size={15}
+              className={star <= value ? "text-amber-500" : "text-slate-300"}
+              fill={star <= value ? "currentColor" : "none"}
+            />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
 
 type AvicennaCategoryStats = {
   entries: number;
@@ -525,6 +590,7 @@ function ScoreBar({
 
 type DepartmentTaskDetail = {
   id: string;
+  boardId: string;
   title: string;
   category: "WIG" | "Program Kerja";
   wigTitle: string;
@@ -597,6 +663,8 @@ function DepartmentReportPreview({
   users,
   avicennaReport,
   scope,
+  boardAccuracyRatings,
+  onBoardAccuracyChange,
   onClose,
 }: {
   row: DepartmentAssessmentRow | AssessmentReportRow;
@@ -606,6 +674,8 @@ function DepartmentReportPreview({
   users: AssessmentUser[];
   avicennaReport: AvicennaReportSummary | null;
   scope: "department" | "individual";
+  boardAccuracyRatings: BoardAccuracyRatings;
+  onBoardAccuracyChange: (boardId: string, stars: number) => void;
   onClose: () => void;
 }) {
   const boardById = new Map(
@@ -693,6 +763,7 @@ function DepartmentReportPreview({
     return [
       {
         id: task.id,
+        boardId: board?.id || task.boardId || task.board_id || "",
         title: task.title,
         category: isWig ? "WIG" : "Program Kerja",
         wigTitle: isWig
@@ -855,6 +926,17 @@ function DepartmentReportPreview({
   const performanceDescription = getPerformanceDescription(finalScore);
   const punctualityScore = "punctuality" in row ? row.punctuality : 0;
   const avicennaScore = "avicennaScore" in row ? row.avicennaScore : 0;
+  const completedBoardIds = Array.from(
+    new Set(completedTasks.map((task) => task.boardId).filter(Boolean)),
+  );
+  const accuracyScore =
+    completedBoardIds.length > 0
+      ? completedBoardIds.reduce(
+          (sum, boardId) =>
+            sum + getBoardAccuracyPoints(boardId, boardAccuracyRatings),
+          0,
+        ) / completedBoardIds.length
+      : 0;
   const printReport = () => {
     const report = document.querySelector(".department-report-print");
     if (!report) return;
@@ -894,22 +976,20 @@ function DepartmentReportPreview({
     const groups = Array.from(
       items
         .reduce((map, task) => {
-          const key =
-            task.category === "Program Kerja"
-              ? `PROGRAM::${task.boardTitle}`
-              : task.wigTitle;
+          const key = `${task.category}::${task.boardId || task.boardTitle}`;
           const group = map.get(key) || {
             wigTitle:
               task.category === "Program Kerja"
                 ? `Program Kerja · ${task.boardTitle}`
                 : task.wigTitle,
             boardTitle: task.boardTitle,
+            boardId: task.boardId,
             tasks: [] as DepartmentTaskDetail[],
           };
           group.tasks.push(task);
           map.set(key, group);
           return map;
-        }, new Map<string, { wigTitle: string; boardTitle: string; tasks: DepartmentTaskDetail[] }>())
+        }, new Map<string, { wigTitle: string; boardTitle: string; boardId: string; tasks: DepartmentTaskDetail[] }>())
         .values(),
     );
 
@@ -939,13 +1019,18 @@ function DepartmentReportPreview({
         ) : (
           groups.map((group) => (
             <div
-              key={group.wigTitle}
+              key={`${group.boardId}-${group.wigTitle}`}
               className="print-task-card mb-4 overflow-hidden rounded-xl border border-borderBase"
             >
               <div
                 className={`${isUnfinished ? "bg-red-500/5 text-red-600" : "bg-indigo-500/5 text-indigo-600"} flex items-center justify-between gap-3 px-4 py-2 text-sm font-semibold leading-5`}
               >
-                <span>{group.wigTitle}</span>
+                <div>
+                  <div>{group.wigTitle}</div>
+                  <div className="text-xs font-normal opacity-80">
+                    Board: {group.boardTitle}
+                  </div>
+                </div>
                 {isUnfinished ? (
                   <AlertCircle
                     size={18}
@@ -953,11 +1038,15 @@ function DepartmentReportPreview({
                     aria-label="Belum selesai"
                   />
                 ) : (
-                  <CheckCircle2
-                    size={18}
-                    className="shrink-0 text-emerald-600"
-                    aria-label="Selesai"
-                  />
+                  <div className="report-no-print flex items-center gap-2">
+                    <span className="text-xs font-normal text-textSecondary">
+                      Ketelitian {getBoardAccuracyPoints(group.boardId, boardAccuracyRatings)} poin
+                    </span>
+                    <AccuracyStars
+                      value={getBoardAccuracyStars(group.boardId, boardAccuracyRatings)}
+                      onChange={(stars) => onBoardAccuracyChange(group.boardId, stars)}
+                    />
+                  </div>
                 )}
               </div>
               <div className="overflow-x-auto">
@@ -1121,6 +1210,22 @@ function DepartmentReportPreview({
                     {(Math.min(100, punctualityScore) * 0.3).toFixed(1)}%
                   </td>
                   <td className="px-4 py-2">{punctualityScore.toFixed(1)}</td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2 font-medium">
+                    Ketelitian
+                    <div className="mt-1 text-[11px] font-normal text-textSecondary">
+                      Rata-rata {completedBoardIds.length} board selesai
+                    </div>
+                  </td>
+                  <td className="px-4 py-2">Master</td>
+                  <td className="px-4 py-2">{accuracyScore.toFixed(1)}%</td>
+                  <td className="px-4 py-2">
+                    <div className="flex items-center gap-2">
+                      <AccuracyStars value={Math.round(accuracyScore / 20)} disabled />
+                      <span>{accuracyScore.toFixed(1)}</span>
+                    </div>
+                  </td>
                 </tr>
                 <tr>
                   <td className="px-4 py-2 font-medium">Budaya Avicenna Way</td>
@@ -1298,6 +1403,8 @@ function AssessmentReportView({
   error,
   searchQuery,
   avicennaReport,
+  weights,
+  onWeightsChange,
   onPreview,
 }: {
   rows: AssessmentReportRow[];
@@ -1305,11 +1412,15 @@ function AssessmentReportView({
   error: string | null;
   searchQuery: string;
   avicennaReport: AvicennaReportSummary | null;
+  weights: AssessmentWeights;
+  onWeightsChange: (key: keyof AssessmentWeights, value: number) => void;
   onPreview: (row: AssessmentReportRow) => void;
 }) {
   const filteredRows = rows.filter((row) =>
     row.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
+  const weightTotal = Object.values(weights).reduce((sum, value) => sum + value, 0);
+  const validWeights = weightTotal === 100;
 
   return (
     <div className="space-y-6">
@@ -1337,6 +1448,43 @@ function AssessmentReportView({
         </div>
       </section>
 
+      <section className="rounded-2xl border border-borderBase bg-bgSecondary p-5 shadow-sm">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="font-bold text-textPrimary">Master Bobot Komponen</h3>
+            <p className="mt-1 text-xs text-textSecondary">
+              Atur persentase komponen yang digunakan untuk menghitung Nilai Akhir.
+            </p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${validWeights ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-red-600"}`}>
+            Total {weightTotal}% {validWeights ? "· Valid" : "· Harus 100%"}
+          </span>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {([
+            ["kpi", "KPI", "indigo"],
+            ["punctuality", "Ketepatan Waktu", "amber"],
+            ["accuracy", "Ketelitian", "emerald"],
+            ["avicenna", "Avicenna Way", "purple"],
+          ] as const).map(([key, label, color]) => (
+            <label key={key} className="rounded-xl border border-borderBase p-3">
+              <span className="text-xs font-semibold text-textSecondary">{label}</span>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={weights[key]}
+                  onChange={(event) => onWeightsChange(key, Number(event.target.value))}
+                  className={`w-full rounded-lg border border-${color}-500/30 bg-bgPrimary px-3 py-2 text-sm font-bold text-textPrimary outline-none focus:ring-2 focus:ring-${color}-500/30`}
+                />
+                <span className="text-sm text-textSecondary">%</span>
+              </div>
+            </label>
+          ))}
+        </div>
+      </section>
+
       <section className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4 text-sm text-textSecondary">
         <div className="flex items-start gap-3">
           <Info size={18} className="mt-0.5 shrink-0 text-indigo-500" />
@@ -1344,8 +1492,8 @@ function AssessmentReportView({
             <span className="font-semibold text-textPrimary">
               Komposisi nilai akhir:
             </span>{" "}
-            KPI (WIG 70% + Program Kerja 30%) 50% · Ketepatan Waktu 30% ·
-            Avicenna Way 20%. Pekerjaan yang belum selesai tidak menambah nilai
+            KPI (WIG 70% + Program Kerja 30%) {weights.kpi}% · Ketepatan Waktu {weights.punctuality}% ·
+            Ketelitian {weights.accuracy}% · Avicenna Way {weights.avicenna}%. Pekerjaan yang belum selesai tidak menambah nilai
             ketepatan waktu.
           </p>
         </div>
@@ -1383,19 +1531,25 @@ function AssessmentReportView({
                   <th className="px-4 py-3 font-semibold">
                     <span className="inline-flex items-center gap-2">
                       KPI (WIG + Program Kerja)
-                      <span className="font-normal text-indigo-500">50%</span>
+                      <span className="font-normal text-indigo-500">{weights.kpi}%</span>
                     </span>
                   </th>
                   <th className="px-4 py-3 font-semibold">
                     <span className="inline-flex items-center gap-2">
                       Ketepatan Waktu
-                      <span className="font-normal text-amber-500">30%</span>
+                      <span className="font-normal text-amber-500">{weights.punctuality}%</span>
+                    </span>
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    <span className="inline-flex items-center gap-2">
+                      Ketelitian
+                      <span className="font-normal text-emerald-500">{weights.accuracy}%</span>
                     </span>
                   </th>
                   <th className="px-4 py-3 font-semibold">
                     <span className="inline-flex items-center gap-2">
                       Avicenna Way
-                      <span className="font-normal text-purple-500">20%</span>
+                      <span className="font-normal text-purple-500">{weights.avicenna}%</span>
                     </span>
                   </th>
                   <th className="px-5 py-3 text-right font-semibold">
@@ -1464,6 +1618,15 @@ function AssessmentReportView({
                       <div className="mt-2 text-[11px] text-textSecondary">
                         {row.punctualityCompleted}/{row.punctualityTotal}{" "}
                         occurrence tepat waktu
+                      </div>
+                    </td>
+                    <td className="w-[220px] px-4 py-4">
+                      <div className="inline-flex items-center gap-1 text-amber-500">
+                        <AccuracyStars value={Math.round(row.accuracy / 20)} disabled />
+                      </div>
+                      <ScoreBar value={row.accuracy} tone="bg-emerald-500" />
+                      <div className="mt-2 text-[11px] text-textSecondary">
+                        {row.accuracy.toFixed(1)} poin rata-rata board selesai
                       </div>
                     </td>
                     <td className="w-[220px] px-4 py-4">
@@ -1545,6 +1708,38 @@ export default function AssessmentDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [avicennaReport, setAvicennaReport] =
     useState<AvicennaReportSummary | null>(null);
+  const [boardAccuracyRatings, setBoardAccuracyRatings] =
+    useState<BoardAccuracyRatings>(() => {
+      try {
+        const stored = window.localStorage.getItem(BOARD_ACCURACY_STORAGE_KEY);
+        return stored ? (JSON.parse(stored) as BoardAccuracyRatings) : {};
+      } catch {
+        return {};
+      }
+    });
+  const [assessmentWeights, setAssessmentWeights] =
+    useState<AssessmentWeights>(() => {
+      try {
+        const stored = window.localStorage.getItem(
+          ASSESSMENT_WEIGHTS_STORAGE_KEY,
+        );
+        return stored
+          ? { ...DEFAULT_ASSESSMENT_WEIGHTS, ...JSON.parse(stored) }
+          : DEFAULT_ASSESSMENT_WEIGHTS;
+      } catch {
+        return DEFAULT_ASSESSMENT_WEIGHTS;
+      }
+    });
+  const [assessmentNotes, setAssessmentNotes] = useState<Record<string, string>>(
+    () => {
+      try {
+        const stored = window.localStorage.getItem(ASSESSMENT_NOTES_STORAGE_KEY);
+        return stored ? (JSON.parse(stored) as Record<string, string>) : {};
+      } catch {
+        return {};
+      }
+    },
+  );
   const [reportPreview, setReportPreview] = useState<{
     row: DepartmentAssessmentRow | AssessmentReportRow;
     scope: "department" | "individual";
@@ -1828,6 +2023,7 @@ export default function AssessmentDashboardPage() {
           let programJobs = 0;
           let punctualityTotal = 0;
           let punctualityCompleted = 0;
+          const completedBoardIds = new Set<string>();
 
           const boardById = new Map(boards.map((board) => [board.id, board]));
           allTasks.forEach((task) => {
@@ -1861,8 +2057,6 @@ export default function AssessmentDashboardPage() {
             if (isWig) wigJobs += occurrenceCount;
             else programJobs += occurrenceCount;
 
-            const dueDate = task.dueDate || task.due_date;
-            if (!dueDate) return;
             const statuses = Object.values(task.recurrenceStatuses || {});
             const missingOccurrences = Math.max(
               0,
@@ -1871,6 +2065,12 @@ export default function AssessmentDashboardPage() {
             const doneOccurrences =
               statuses.filter((value) => value === "done").length +
               (task.columnId === "done" ? missingOccurrences : 0);
+            const taskBoardId = task.boardId || task.board_id || board?.id || "";
+            if (doneOccurrences === occurrenceCount && taskBoardId) {
+              completedBoardIds.add(taskBoardId);
+            }
+            const dueDate = task.dueDate || task.due_date;
+            if (!dueDate) return;
             const endDate = task.endDate || task.end_date;
             punctualityTotal += occurrenceCount;
             if (
@@ -1885,6 +2085,14 @@ export default function AssessmentDashboardPage() {
           const punctuality =
             punctualityTotal > 0
               ? Math.min(100, (punctualityCompleted / punctualityTotal) * 100)
+              : 0;
+          const accuracy =
+            completedBoardIds.size > 0
+              ? Array.from(completedBoardIds).reduce(
+                  (sum, boardId) =>
+                    sum + getBoardAccuracyPoints(boardId, boardAccuracyRatings),
+                  0,
+                ) / completedBoardIds.size
               : 0;
           const member = avicennaReport?.roles
             .flatMap((role) => role.members)
@@ -1937,14 +2145,16 @@ export default function AssessmentDashboardPage() {
             punctuality,
             punctualityCompleted,
             punctualityTotal,
+            accuracy,
             avicennaFavorites,
             avicennaDiscipline,
             avicennaFavoriteScore,
             avicennaScore,
             finalScore:
-              row.combinedAchievement * 0.5 +
-              punctuality * 0.3 +
-              avicennaScore * 0.2,
+              row.combinedAchievement * (assessmentWeights.kpi / 100) +
+              punctuality * (assessmentWeights.punctuality / 100) +
+              accuracy * (assessmentWeights.accuracy / 100) +
+              avicennaScore * (assessmentWeights.avicenna / 100),
           };
         })
         .sort(
@@ -1952,8 +2162,42 @@ export default function AssessmentDashboardPage() {
             b.finalScore - a.finalScore ||
             b.combinedAchievement - a.combinedAchievement,
         ),
-    [allTasks, avicennaReport, boards, rows],
+    [allTasks, assessmentWeights, avicennaReport, boardAccuracyRatings, boards, rows],
   );
+
+  const updateBoardAccuracy = (boardId: string, stars: number) => {
+    setBoardAccuracyRatings((current) => {
+      const next = { ...current, [boardId]: stars };
+      try {
+        window.localStorage.setItem(
+          BOARD_ACCURACY_STORAGE_KEY,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Keep the in-memory value if browser storage is unavailable.
+      }
+      return next;
+    });
+  };
+
+  const updateAssessmentWeight = (
+    key: keyof AssessmentWeights,
+    value: number,
+  ) => {
+    const next = {
+      ...assessmentWeights,
+      [key]: Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0)),
+    };
+    setAssessmentWeights(next);
+    try {
+      window.localStorage.setItem(
+        ASSESSMENT_WEIGHTS_STORAGE_KEY,
+        JSON.stringify(next),
+      );
+    } catch {
+      // Keep the settings in memory if browser storage is unavailable.
+    }
+  };
 
   const departments = useMemo(
     () =>
@@ -1973,6 +2217,22 @@ export default function AssessmentDashboardPage() {
       departmentFilter === "all" || rowDepartmentName === departmentFilter;
     return matchesSearch && matchesDepartment;
   });
+  const reportRowById = new Map(reportRows.map((row) => [row.id, row]));
+
+  const updateAssessmentNote = (userId: string, note: string) => {
+    setAssessmentNotes((current) => {
+      const next = { ...current, [userId]: note };
+      try {
+        window.localStorage.setItem(
+          ASSESSMENT_NOTES_STORAGE_KEY,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Keep the note in memory if browser storage is unavailable.
+      }
+      return next;
+    });
+  };
 
   const totals = rows.reduce(
     (summary, row) => ({
@@ -2244,6 +2504,27 @@ export default function AssessmentDashboardPage() {
     }),
     { departments: 0, jobs: 0, done: 0, achieved: 0 },
   );
+  const departmentMetrics = useMemo(() => {
+    const grouped = new Map<string, { punctuality: number; accuracy: number; count: number }>();
+    reportRows.forEach((reportRow) => {
+      const departmentName = reportRow.department?.name || "Tanpa departemen";
+      const current = grouped.get(departmentName) || {
+        punctuality: 0,
+        accuracy: 0,
+        count: 0,
+      };
+      current.punctuality += reportRow.punctuality;
+      current.accuracy += reportRow.accuracy;
+      current.count += 1;
+      grouped.set(departmentName, current);
+    });
+    return new Map(
+      Array.from(grouped.entries()).map(([name, value]) => [name, {
+        punctuality: value.count ? value.punctuality / value.count : 0,
+        accuracy: value.count ? value.accuracy / value.count : 0,
+      }]),
+    );
+  }, [reportRows]);
 
   return (
     <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
@@ -2413,6 +2694,7 @@ export default function AssessmentDashboardPage() {
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                 {filteredRows.map((row, index) => {
                   const color = avatarColor(row.name);
+                  const reportMetrics = reportRowById.get(row.id);
                   return (
                     <article
                       key={row.id}
@@ -2589,6 +2871,61 @@ export default function AssessmentDashboardPage() {
                           rowName={row.name}
                           report={avicennaReport}
                         />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-textSecondary">
+                                Penilaian Ketepatan Waktu
+                              </span>
+                              <span className="font-bold text-amber-600">
+                                {reportMetrics?.punctuality.toFixed(1) || "0.0"}%
+                              </span>
+                            </div>
+                            <div className="mt-3">
+                              <ScoreBar
+                                value={reportMetrics?.punctuality || 0}
+                                tone="bg-amber-500"
+                              />
+                            </div>
+                            <div className="mt-2 text-[11px] text-textSecondary">
+                              {reportMetrics?.punctualityCompleted || 0}/
+                              {reportMetrics?.punctualityTotal || 0} occurrence tepat waktu
+                            </div>
+                          </div>
+                          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-textSecondary">
+                                Penilaian Ketelitian
+                              </span>
+                              <span className="font-bold text-emerald-600">
+                                {(reportMetrics?.accuracy || 0).toFixed(1)} poin
+                              </span>
+                            </div>
+                            <div className="mt-2 flex items-center gap-1">
+                              <AccuracyStars
+                                value={Math.round((reportMetrics?.accuracy || 0) / 20)}
+                                disabled
+                              />
+                            </div>
+                            <div className="mt-2 text-[11px] text-textSecondary">
+                              Rata-rata rating seluruh board selesai
+                            </div>
+                          </div>
+                        </div>
+                        <label className="block rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4">
+                          <span className="text-xs font-semibold text-textSecondary">
+                            Deskripsi Catatan Penilaian
+                          </span>
+                          <textarea
+                            value={assessmentNotes[row.id] || ""}
+                            onChange={(event) =>
+                              updateAssessmentNote(row.id, event.target.value)
+                            }
+                            rows={3}
+                            placeholder="Tulis catatan penilaian untuk pegawai ini..."
+                            className="mt-2 w-full resize-y rounded-xl border border-borderBase bg-bgPrimary px-3 py-2 text-sm text-textPrimary outline-none transition focus:border-indigo-500"
+                          />
+                        </label>
                       </div>
                     </article>
                   );
@@ -2603,6 +2940,8 @@ export default function AssessmentDashboardPage() {
             error={error}
             searchQuery={searchQuery}
             avicennaReport={avicennaReport}
+            weights={assessmentWeights}
+            onWeightsChange={updateAssessmentWeight}
             onPreview={(row) => setReportPreview({ row, scope: "individual" })}
           />
         ) : (
@@ -2796,6 +3135,32 @@ export default function AssessmentDashboardPage() {
                           </div>
                         </div>
                       </div>
+                      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-textSecondary">Penilaian Ketepatan Waktu</span>
+                            <span className="font-bold text-amber-600">{(departmentMetrics.get(row.name)?.punctuality || 0).toFixed(1)}%</span>
+                          </div>
+                          <div className="mt-2"><AccuracyStars value={Math.round((departmentMetrics.get(row.name)?.punctuality || 0) / 20)} disabled /></div>
+                        </div>
+                        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-textSecondary">Penilaian Ketelitian</span>
+                            <span className="font-bold text-emerald-600">{(departmentMetrics.get(row.name)?.accuracy || 0).toFixed(1)} poin</span>
+                          </div>
+                          <div className="mt-2"><AccuracyStars value={Math.round((departmentMetrics.get(row.name)?.accuracy || 0) / 20)} disabled /></div>
+                        </div>
+                      </div>
+                      <label className="mt-3 block rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4">
+                        <span className="text-xs font-semibold text-textSecondary">Catatan Penilaian</span>
+                        <textarea
+                          value={assessmentNotes[`department:${row.id}`] || ""}
+                          onChange={(event) => updateAssessmentNote(`department:${row.id}`, event.target.value)}
+                          rows={3}
+                          placeholder="Tulis catatan penilaian departemen..."
+                          className="mt-2 w-full resize-y rounded-xl border border-borderBase bg-bgPrimary px-3 py-2 text-sm text-textPrimary outline-none transition focus:border-indigo-500"
+                        />
+                      </label>
                     </article>
                   );
                 })}
@@ -2813,6 +3178,8 @@ export default function AssessmentDashboardPage() {
               users={users}
               avicennaReport={avicennaReport}
               scope={reportPreview.scope}
+              boardAccuracyRatings={boardAccuracyRatings}
+              onBoardAccuracyChange={updateBoardAccuracy}
               onClose={() => setReportPreview(null)}
             />
           </ReportPreviewErrorBoundary>

@@ -105,7 +105,7 @@ export function KpiDepartmentOverview({
                 <Layers3 size={18} />
                 <span className="text-xs font-bold uppercase tracking-[0.2em]">KPI Workspace</span>
               </div>
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Klasifikasi Dashboard KPI</h1>
+              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Klasifikasi Dashboard Pekerjaan</h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100 sm:text-base">
                 Pilih departemen untuk membuka WIG dan Program Kerja. Pegawai yang membantu pekerjaan lintas departemen tetap dihitung sebagai kolaborator.
               </p>
