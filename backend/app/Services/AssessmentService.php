@@ -105,8 +105,17 @@ class AssessmentService
         $departmentRows = $this->computeDepartmentRows($snapshot, $departmentMetrics);
         $notes = $this->getNotes('department');
 
+        usort($departmentRows, static fn (array $a, array $b): int =>
+            strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''))
+        );
+        $canonicalDisciplineByComposition = [];
         foreach ($departmentRows as &$row) {
             $row['note'] = $notes[$row['id']] ?? '';
+            $metric = $this->computeDepartmentAvicennaMetric($user, (string) $row['id']);
+            if (!array_key_exists($metric['signature'], $canonicalDisciplineByComposition)) {
+                $canonicalDisciplineByComposition[$metric['signature']] = $metric['discipline'];
+            }
+            $row['avicenna_discipline'] = $canonicalDisciplineByComposition[$metric['signature']];
         }
         unset($row);
 
@@ -936,6 +945,38 @@ class AssessmentService
             + ($punctuality * ($weights['punctuality'] / 100))
             + ($accuracy * ($weights['accuracy'] / 100))
             + ($avicennaScore * ($weights['avicenna'] / 100));
+    }
+
+    private function computeDepartmentAvicennaMetric(User $user, string $departmentId): array
+    {
+        $report = $this->avicennaWayController->buildReportData($user, null, false, '', $departmentId);
+        $logged = 0;
+        $expected = 0;
+
+        $composition = [];
+        foreach (['Integritas', 'Profesional', 'Adaptif', 'Dedikatif', 'Sinergi'] as $category) {
+            $stats = $report['category_totals'][$category] ?? [];
+            $composition[$category] = [
+                'logs' => (int) ($stats['entries'] ?? 0),
+                'favorites' => (int) ($stats['favorite_points'] ?? 0),
+            ];
+        }
+
+        foreach ($report['roles'] ?? [] as $role) {
+            foreach ($role['members'] ?? [] as $member) {
+                foreach ($member['categories'] ?? [] as $stats) {
+                    $loggedCount = count($stats['dates'] ?? []);
+                    $missingCount = count($stats['missing_dates'] ?? []);
+                    $logged += $loggedCount;
+                    $expected += $loggedCount + $missingCount;
+                }
+            }
+        }
+
+        return [
+            'discipline' => $expected > 0 ? min(100.0, ($logged / $expected) * 100) : 0.0,
+            'signature' => json_encode($composition),
+        ];
     }
 
     private function getAvicennaStats(array $categories, string $category): array

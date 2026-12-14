@@ -35,7 +35,7 @@ import {
   Flag,
   Repeat2,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { differenceInDays, startOfDay, format } from "date-fns";
 import { id as dateFnsIdLocale } from "date-fns/locale";
 
@@ -102,7 +102,10 @@ export function KanbanBoard() {
   const [isPicOpen, setIsPicOpen] = useState(false);
   const [isPriorityOpen, setIsPriorityOpen] = useState(false);
   const [isBoardInfoOpen, setIsBoardInfoOpen] = useState(false);
-  const [taskTab, setTaskTab] = useState<"normal" | "recurring">("normal");
+  const [searchParams] = useSearchParams();
+  const [taskTab, setTaskTab] = useState<"normal" | "recurring">(
+    searchParams.get("tab") === "recurring" ? "recurring" : "normal",
+  );
   const navigate = useNavigate();
   const activeBoard = boards.find((b) => b.id === activeBoardId);
   const boardCards = useMemo(

@@ -22,7 +22,7 @@ class AssessmentController extends Controller
         $payload = ResponseCache::rememberForVisibility(
             ResponseCache::NS_WORKSPACE,
             $user,
-            "assessment:departments:{$isAdmin}",
+            "assessment:departments:v2:{$isAdmin}",
             60,
             fn (): array => $this->service->getDepartments($user),
         );

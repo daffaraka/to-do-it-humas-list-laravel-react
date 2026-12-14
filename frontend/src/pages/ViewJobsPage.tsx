@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { useKanban } from "@/store/kanbanStore";
+import { useAuthStore } from "@/store/authStore";
 import { useShallow } from "zustand/react/shallow";
 import { cachedGet } from "@/lib/api";
 import {
@@ -26,15 +27,55 @@ export default function ViewJobsPage() {
   const [expandedPics, setExpandedPics] = useState<Record<string, boolean>>({});
   const [picMonthFilters, setPicMonthFilters] = useState<Record<string, string>>({});
   const [users, setUsers] = useState<any[]>([]);
+  const currentUser = useAuthStore((state) => state.user);
+  const [selectedUserId, setSelectedUserId] = useState<string>(currentUser?.id || "__all__");
+  const [activeStatus, setActiveStatus] = useState<string>("all");
 
   useEffect(() => {
     fetchAllCards(true);
-    cachedGet<any[]>('/users').then(res => setUsers(res.data)).catch(console.error);
+    // Department scope is important here: View Jobs must never expose employees
+    // outside the departments the signed-in user is allowed to see.
+    cachedGet<any[]>('/users?department_scope=1').then(res => setUsers(res.data)).catch(console.error);
   }, [fetchAllCards]);
 
-  const filteredCards = useMemo(() => {
+  useEffect(() => {
+    if (currentUser?.id && selectedUserId === "__all__") {
+      setSelectedUserId(currentUser.id);
+    }
+  }, [currentUser?.id]);
+
+  const cardBelongsToUser = (card: any, userId: string) => {
+    const picId = card.pic_id || card.picId || card.pic?.id;
+    if (String(picId || "") === String(userId)) return true;
+    return Array.isArray(card.collaborators) && card.collaborators.some((collaborator: any) =>
+      String(typeof collaborator === "object" ? collaborator?.id : collaborator) === String(userId),
+    );
+  };
+
+  const cardMatchesMonth = (card: any, month: string) => {
+    const dates = [
+      card.requestDate,
+      card.request_date,
+      card.dueDate,
+      card.due_date,
+      card.endDate,
+      card.end_date,
+      card.createdAt,
+      card.created_at,
+    ].filter(Boolean);
+    if (month === "__all_years__" || month === "") return true;
+    if (month.startsWith("__all_months__:")) {
+      const year = month.split(":")[1];
+      return dates.some((date) => String(date).slice(0, 4) === year);
+    }
+    return dates.some((date) => String(date).slice(0, 7) === month);
+  };
+
+  const employeeCards = useMemo(() => {
     const normalizedQuery = searchQuery.toLowerCase();
     return cards.filter((card: any) => {
+      const employeeMatch = selectedUserId === "__all__" || cardBelongsToUser(card, selectedUserId);
+      if (!employeeMatch) return false;
       const titleMatch = card.title.toLowerCase().includes(normalizedQuery);
       const picName =
         typeof card.pic === "object" && card.pic !== null
@@ -48,7 +89,74 @@ export default function ViewJobsPage() {
       const peopleMatch = [picName, ...collaboratorNames].some((name) => String(name).toLowerCase().includes(normalizedQuery));
       return titleMatch || peopleMatch;
     });
-  }, [cards, searchQuery]);
+  }, [cards, searchQuery, selectedUserId]);
+
+  const filteredCards = useMemo(
+    () => employeeCards.filter((card: any) => activeStatus === "all" || card.columnId === activeStatus),
+    [employeeCards, activeStatus],
+  );
+
+  const monthlyJobs = useMemo(() => {
+    if (selectedUserId === "__all__") return [];
+    const currentMonth = format(new Date(), "yyyy-MM");
+    return employeeCards
+      .filter((card: any) => cardMatchesMonth(card, currentMonth))
+      .sort((a: any, b: any) => {
+        const aDate = a.recurrence
+          ? (a.requestDate || a.request_date)
+          : (a.dueDate || a.due_date || a.requestDate || a.request_date || "9999-12-31");
+        const bDate = b.recurrence
+          ? (b.requestDate || b.request_date)
+          : (b.dueDate || b.due_date || b.requestDate || b.request_date || "9999-12-31");
+        return String(aDate).localeCompare(String(bDate));
+      });
+  }, [employeeCards, selectedUserId]);
+
+  const upcomingJobs = monthlyJobs.filter((card: any) => card.columnId === "new");
+  const processJobs = monthlyJobs.filter((card: any) => card.columnId === "progress");
+  const completedJobs = monthlyJobs.filter((card: any) => card.columnId === "done");
+
+  const renderReminderCard = (card: any, prefix: string) => {
+    const start = card.requestDate || card.request_date;
+    const target = card.recurrence
+      ? start
+      : card.dueDate || card.due_date || card.endDate || card.end_date;
+    const boardId = card.board_id || card.boardId || card.board?.id;
+    const daysLeft = target ? differenceInCalendarDays(new Date(target), new Date()) : null;
+    const countdown = card.columnId === "done"
+      ? "Sudah selesai"
+      : daysLeft === null
+        ? "Tanpa target"
+        : daysLeft < 0
+          ? `Terlambat ${Math.abs(daysLeft)} hari`
+          : daysLeft === 0
+            ? "Hari ini"
+            : `${daysLeft} hari lagi`;
+    return (
+      <div
+        key={`${prefix}-${card.id}`}
+        role={boardId ? "button" : undefined}
+        tabIndex={boardId ? 0 : undefined}
+        onClick={() => boardId && navigate(`/board/${boardId}${card.recurrence ? "?tab=recurring" : ""}`)}
+        onKeyDown={(event) => {
+          if (boardId && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            navigate(`/board/${boardId}${card.recurrence ? "?tab=recurring" : ""}`);
+          }
+        }}
+        className={`rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 shadow-sm dark:border-indigo-500/20 dark:bg-indigo-500/5 ${boardId ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-md" : ""}`}
+      >
+        <h3 className="line-clamp-2 min-h-[2.75rem] text-sm font-bold text-textPrimary">{card.title}</h3>
+        <div className="mt-3 space-y-1 text-xs text-textSecondary">
+          <p>Mulai: <span className="font-semibold text-textPrimary">{start ? new Date(start).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-"}</span></p>
+          <p>Target: <span className="font-semibold text-textPrimary">{target ? new Date(target).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-"}</span></p>
+        </div>
+        <div className={`mt-3 text-xs font-bold ${card.columnId === "done" ? "text-emerald-600" : daysLeft !== null && daysLeft < 0 ? "text-red-600" : "text-indigo-600"}`}>
+          {countdown}
+        </div>
+      </div>
+    );
+  };
 
   const filteredGroups = useMemo(() => {
     const groupedCards: Record<string, { userObj: any; cards: any[]; seenIds: Set<string> }> = {};
@@ -87,9 +195,11 @@ export default function ViewJobsPage() {
     return Object.entries(groupedCards).filter(([picName, group]) => {
       const picMatch = picName.toLowerCase().includes(normalizedQuery);
       const hasMatchingCards = group.cards.length > 0;
-      return picMatch || hasMatchingCards || searchQuery === '';
+      const selectedUserMatch = selectedUserId === "__all__"
+        || String(group.userObj?.id || "") === String(selectedUserId);
+      return hasMatchingCards && selectedUserMatch && (picMatch || searchQuery === '');
     });
-  }, [filteredCards, searchQuery, users]);
+  }, [filteredCards, searchQuery, users, selectedUserId]);
 
   const toggleExpand = (picName: string) => {
     setExpandedPics((prev) => ({
@@ -136,6 +246,17 @@ export default function ViewJobsPage() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+          <select
+            value={selectedUserId}
+            onChange={(event) => setSelectedUserId(event.target.value)}
+            className="rounded-xl border border-borderBase bg-white px-3 py-2 text-sm text-textPrimary outline-none focus:ring-2 focus:ring-indigo-500/40 dark:bg-bgSecondary"
+            aria-label="Filter pegawai"
+          >
+            <option value="__all__">Semua Pegawai</option>
+            {users.map((user) => (
+              <option key={user.id} value={user.id}>{user.name}</option>
+            ))}
+          </select>
           <div className="relative w-full sm:w-64">
             <Search
               size={16}
@@ -164,17 +285,52 @@ export default function ViewJobsPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <>
+          {selectedUserId !== "__all__" && (
+            <div className="mb-6 space-y-6">
+              {[
+                ["Pekerjaan Mendatang", upcomingJobs, "upcoming"],
+                ["Pekerjaan Proses", processJobs, "process"],
+                ["Pekerjaan Selesai", completedJobs, "completed"],
+              ].map(([title, jobs, prefix]) => ((jobs as any[]).length > 0 || prefix === "process" || prefix === "upcoming") && (
+                <section key={prefix as string}>
+                  <div className="mb-3 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-lg font-bold text-textPrimary">{title as string}</h2>
+                      <p className="text-sm text-textSecondary">Ringkasan pekerjaan bulan berjalan</p>
+                    </div>
+                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+                      {(jobs as any[]).length} pekerjaan
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {(jobs as any[]).map((card: any) => renderReminderCard(card, prefix as string))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+          <div className={`grid grid-cols-1 gap-6 ${selectedUserId === "__all__" ? "xl:grid-cols-2" : "w-full"}`}>
           {filteredGroups.map(
             ([picName, group]: [string, any]) => {
               const basePicCards = group.cards;
               const monthFilter = picMonthFilters[picName] !== undefined ? picMonthFilters[picName] : format(new Date(), 'yyyy-MM');
+              const monthPickerValue = /^\d{4}-\d{2}$/.test(monthFilter)
+                ? monthFilter
+                : `${monthFilter.match(/\d{4}/)?.[0] || format(new Date(), 'yyyy')}-01`;
+              const allPicCards = employeeCards.filter((card: any) => {
+                const picObj = typeof card.pic === "object" && card.pic !== null ? card.pic : null;
+                const cardPicName = picObj ? picObj.name : typeof card.pic === "string" ? card.pic : "Belum Ditugaskan";
+                const collaboratorNames = Array.isArray(card.collaborators)
+                  ? card.collaborators.map((collaborator: any) => typeof collaborator === "object" ? collaborator?.name : collaborator)
+                  : [];
+                return cardPicName === picName || collaboratorNames.includes(picName);
+              });
+              const monthCards = monthFilter
+                ? allPicCards.filter((c: any) => cardMatchesMonth(c, monthFilter))
+                : allPicCards;
               const picCards = monthFilter
-                ? basePicCards.filter((c: any) => {
-                    const d = c.requestDate || c.dueDate || c.createdAt;
-                    if (!d) return false;
-                    return d.startsWith(monthFilter);
-                  })
+                ? basePicCards.filter((c: any) => cardMatchesMonth(c, monthFilter))
                 : basePicCards;
 
               const nameParts = picName.trim().split(/\s+/);
@@ -186,25 +342,26 @@ export default function ViewJobsPage() {
               const picObj = group.userObj;
               const roleName = picObj?.role?.name;
               const departmentName = picObj?.department?.name;
-              const getOccurrenceCount = (card: any) =>
-                Math.max(1, Number(card.recurrenceCount || 1));
-
               // Badges summarize the PIC's complete workload across all months.
               // The month filter remains available for the expanded task list below.
-              const totalJobs = basePicCards.reduce(
-                (sum: number, card: any) => sum + getOccurrenceCount(card),
+              const getOccurrenceCount = (card: any) =>
+                Math.max(1, Number(card.recurrenceCount || card.recurrence_count || 1));
+              const getCountWeight = (card: any) =>
+                /^\d{4}-\d{2}$/.test(monthFilter) ? 1 : getOccurrenceCount(card);
+              const monthTotalJobs = monthCards.reduce(
+                (sum: number, card: any) => sum + getCountWeight(card),
                 0,
               );
-              const todoCount = basePicCards.reduce(
-                (sum: number, card: any) => sum + (card.columnId === "new" ? getOccurrenceCount(card) : 0),
+              const todoCount = monthCards.reduce(
+                (sum: number, card: any) => sum + (card.columnId === "new" ? getCountWeight(card) : 0),
                 0,
               );
-              const progressCount = basePicCards.reduce(
-                (sum: number, card: any) => sum + (card.columnId === "progress" ? getOccurrenceCount(card) : 0),
+              const progressCount = monthCards.reduce(
+                (sum: number, card: any) => sum + (card.columnId === "progress" ? getCountWeight(card) : 0),
                 0,
               );
-              const doneCount = basePicCards.reduce(
-                (sum: number, card: any) => sum + (card.columnId === "done" ? getOccurrenceCount(card) : 0),
+              const doneCount = monthCards.reduce(
+                (sum: number, card: any) => sum + (card.columnId === "done" ? getCountWeight(card) : 0),
                 0,
               );
 
@@ -246,17 +403,41 @@ export default function ViewJobsPage() {
                         )}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-500/20">
-                            Total Jobs: {totalJobs}
+                            Total Jobs: {monthTotalJobs}
                           </span>
-                          <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-500/20">
+                          <button
+                            type="button"
+                            aria-pressed={activeStatus === "new"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setActiveStatus((current) => current === "new" ? "all" : "new");
+                            }}
+                            className={`text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-500/20 transition ${activeStatus === "new" ? "ring-2 ring-indigo-500/30" : "hover:brightness-95"}`}
+                          >
                             To Do: {todoCount}
-                          </span>
-                          <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/20">
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={activeStatus === "progress"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setActiveStatus((current) => current === "progress" ? "all" : "progress");
+                            }}
+                            className={`text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/20 transition ${activeStatus === "progress" ? "ring-2 ring-indigo-500/30" : "hover:brightness-95"}`}
+                          >
                             Progress: {progressCount}
-                          </span>
-                          <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-500/20">
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={activeStatus === "done"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setActiveStatus((current) => current === "done" ? "all" : "done");
+                            }}
+                            className={`text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-500/20 transition ${activeStatus === "done" ? "ring-2 ring-indigo-500/30" : "hover:brightness-95"}`}
+                          >
                             Done: {doneCount}
-                          </span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -274,16 +455,25 @@ export default function ViewJobsPage() {
                   {isExpanded && (
                     <div className="mt-5 pt-5 border-t border-borderBase flex-1 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
                       <div className="flex justify-end mb-2">
-                        <input 
-                          type="month"
-                          value={picMonthFilters[picName] !== undefined ? picMonthFilters[picName] : format(new Date(), 'yyyy-MM')}
-                          onChange={(e) => setPicMonthFilters(prev => ({ ...prev, [picName]: e.target.value }))}
-                          onClick={(e) => {
-                            try { e.currentTarget.showPicker(); } catch (err) {}
-                          }}
-                          className="bg-white dark:bg-bgSecondary border-2 border-gray-400 dark:border-gray-500 rounded-lg px-4 py-2 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer min-w-[160px] shadow-sm hover:border-indigo-400 transition-colors"
-                          title="Filter berdasarkan bulan"
-                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="month"
+                            value={monthPickerValue}
+                            onChange={(e) => setPicMonthFilters(prev => ({ ...prev, [picName]: e.target.value }))}
+                            onClick={(e) => {
+                              try { e.currentTarget.showPicker(); } catch (err) {}
+                            }}
+                            className="bg-white dark:bg-bgSecondary border-2 border-gray-400 dark:border-gray-500 rounded-lg px-4 py-2 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer min-w-[160px] shadow-sm hover:border-indigo-400 transition-colors"
+                            title="Filter berdasarkan bulan"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPicMonthFilters(prev => ({ ...prev, [picName]: "__all_years__" }))}
+                            className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${monthFilter === "__all_years__" ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-borderBase bg-white text-textSecondary hover:border-indigo-300 hover:text-indigo-700 dark:bg-bgSecondary"}`}
+                          >
+                            Seluruh Pekerjaan
+                          </button>
+                        </div>
                       </div>
                       <div className="space-y-3">
                         {picCards.map((card: any) => {
@@ -391,7 +581,8 @@ export default function ViewJobsPage() {
               );
             },
           )}
-        </div>
+          </div>
+        </>
       )}
       </div>
     </div>

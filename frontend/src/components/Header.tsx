@@ -155,18 +155,11 @@ export function Header() {
           >
             Pekerjaan Saya
           </Link> */}
-          <Link
-            to="/view-jobs"
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
-            title="Semua Pekerjaan"
-          >
-            Semua Pekerjaan
-          </Link>
           <div className="relative">
             <button
               type="button"
               onClick={() => setIsCalendarMenuOpen((open) => !open)}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/calendar" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/calendar" || pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
               title="Menu Kalender"
             >
               Kalender
@@ -310,6 +303,7 @@ export function Header() {
           }`}
         >
           <div className="mx-auto flex max-w-4xl items-center justify-center gap-2">
+            <Link to="/view-jobs" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Lihat Pengingat</Link>
             <Link to="/calendar" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/calendar" && !search ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Kerja</Link>
             <Link to="/calendar?type=publikasi" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/calendar" && search === "?type=publikasi" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Publikasi</Link>
             <Link to="/calendar?type=meeting" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); }} className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${pathname === "/calendar" && search === "?type=meeting" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:textTextPrimary"}`}>Kalender Meeting</Link>
@@ -343,24 +337,18 @@ export function Header() {
               <Link to="/avicenna-way" onClick={() => { setIsProjectMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Avicenna Way</Link>
             </div>}
           </div>
-          <Link
-            to="/view-jobs"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
-          >
-            Semua Pekerjaan
-          </Link>
           <div className="rounded-xl border border-borderBase/70 bg-bgGlass/30 p-1">
             <button
               type="button"
               onClick={() => setIsCalendarMenuOpen((open) => !open)}
-              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold ${pathname === "/calendar" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold ${pathname === "/calendar" || pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
             >
               <span>Kalender</span>
               <ChevronDown size={14} className={`transition-transform ${isCalendarMenuOpen ? "rotate-180" : ""}`} />
             </button>
             {isCalendarMenuOpen && (
               <div className="mt-1 flex flex-col gap-1 border-t border-borderBase/50 pt-1">
+                <Link to="/view-jobs" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Lihat Pengingat</Link>
                 <Link to="/calendar" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/calendar" && !search ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Kerja</Link>
                 <Link to="/calendar?type=publikasi" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/calendar" && search === "?type=publikasi" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Publikasi</Link>
                 <Link to="/calendar?type=meeting" onClick={() => { setActiveBoardId(null); setIsCalendarMenuOpen(false); setIsMobileMenuOpen(false); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${pathname === "/calendar" && search === "?type=meeting" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:bg-bgGlass hover:text-textPrimary"}`}>Kalender Meeting</Link>

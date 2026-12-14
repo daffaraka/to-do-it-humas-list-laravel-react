@@ -92,6 +92,7 @@ export type DepartmentAssessmentRow = {
   combinedAchievement: number;
   punctuality: number;
   accuracy: number;
+  avicennaDiscipline: number;
   note?: string;
 };
 

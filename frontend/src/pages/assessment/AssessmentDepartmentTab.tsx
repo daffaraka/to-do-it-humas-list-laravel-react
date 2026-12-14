@@ -220,7 +220,7 @@ export function AssessmentDepartmentTab({
                     </div>
                   </div>
                 </div>
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-textSecondary">
@@ -249,6 +249,22 @@ export function AssessmentDepartmentTab({
                     <div className="mt-2">
                       <AccuracyStars
                         value={Math.round(row.accuracy / 20)}
+                        disabled
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-purple-500/20 bg-purple-500/[0.04] p-4">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-textSecondary">
+                        Kedisiplinan Avicenna Way
+                      </span>
+                      <span className="font-bold text-purple-600">
+                        {(row.avicennaDiscipline ?? 0).toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <AccuracyStars
+                        value={Math.round((row.avicennaDiscipline ?? 0) / 20)}
                         disabled
                       />
                     </div>
