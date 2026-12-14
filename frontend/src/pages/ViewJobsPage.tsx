@@ -113,8 +113,6 @@ export default function ViewJobsPage() {
   }, [employeeCards, selectedUserId]);
 
   const upcomingJobs = monthlyJobs.filter((card: any) => card.columnId === "new");
-  const processJobs = monthlyJobs.filter((card: any) => card.columnId === "progress");
-  const completedJobs = monthlyJobs.filter((card: any) => card.columnId === "done");
 
   const renderReminderCard = (card: any, prefix: string) => {
     const start = card.requestDate || card.request_date;
@@ -288,26 +286,20 @@ export default function ViewJobsPage() {
         <>
           {selectedUserId !== "__all__" && (
             <div className="mb-6 space-y-6">
-              {[
-                ["Pekerjaan Mendatang", upcomingJobs, "upcoming"],
-                ["Pekerjaan Proses", processJobs, "process"],
-                ["Pekerjaan Selesai", completedJobs, "completed"],
-              ].map(([title, jobs, prefix]) => ((jobs as any[]).length > 0 || prefix === "process" || prefix === "upcoming") && (
-                <section key={prefix as string}>
-                  <div className="mb-3 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-lg font-bold text-textPrimary">{title as string}</h2>
-                      <p className="text-sm text-textSecondary">Ringkasan pekerjaan bulan berjalan</p>
-                    </div>
-                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-                      {(jobs as any[]).length} pekerjaan
-                    </span>
+              <section key="upcoming">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-textPrimary">Pekerjaan Mendatang</h2>
+                    <p className="text-sm text-textSecondary">Ringkasan pekerjaan bulan berjalan</p>
                   </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {(jobs as any[]).map((card: any) => renderReminderCard(card, prefix as string))}
-                  </div>
-                </section>
-              ))}
+                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+                    {upcomingJobs.length} pekerjaan
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {upcomingJobs.map((card: any) => renderReminderCard(card, "upcoming"))}
+                </div>
+              </section>
             </div>
           )}
           <div className={`grid grid-cols-1 gap-6 ${selectedUserId === "__all__" ? "xl:grid-cols-2" : "w-full"}`}>
