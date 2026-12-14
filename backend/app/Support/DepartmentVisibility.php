@@ -14,13 +14,17 @@ class DepartmentVisibility
      */
     public static function ids(User $user): ?array
     {
-        $user->loadMissing('role.viewDepartments');
+        $user->loadMissing(['role.viewDepartments', 'viewDepartments']);
 
         if (strtolower((string) $user->role?->name) === 'admin') {
             return null;
         }
 
         $ids = $user->role?->viewDepartments?->pluck('id')->all() ?? [];
+        $ids = array_values(array_unique(array_merge(
+            $ids,
+            $user->viewDepartments?->pluck('id')->all() ?? [],
+        )));
         if (!$ids && $user->department_id) {
             $ids = [$user->department_id];
         }

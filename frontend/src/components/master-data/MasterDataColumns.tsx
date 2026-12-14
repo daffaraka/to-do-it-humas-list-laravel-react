@@ -107,11 +107,23 @@ function buildUserColumns(): MasterColDef<MasterUserItem>[] {
     {
       id: "department",
       header: "Departemen",
-      accessorFn: (row) => row.department?.name || "-",
+      accessorFn: (row) => {
+        const selected = row.viewDepartments || row.view_departments || [];
+        const names = selected.map((department) => department.name);
+        if (row.department?.name && !names.includes(row.department.name)) {
+          names.unshift(row.department.name);
+        }
+        return names.join(", ") || "-";
+      },
       filterFn: "equalsString",
-      cell: ({ getValue }) => (
-        <span className="text-textPrimary">{String(getValue())}</span>
-      ),
+      cell: ({ row }) => {
+        const selected = row.original.viewDepartments || row.original.view_departments || [];
+        const names = selected.map((department) => department.name);
+        if (row.original.department?.name && !names.includes(row.original.department.name)) {
+          names.unshift(row.original.department.name);
+        }
+        return <DepartmentBadgeList names={names} fallback="-" />;
+      },
     },
     {
       id: "role",

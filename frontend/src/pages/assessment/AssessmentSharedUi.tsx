@@ -180,10 +180,10 @@ export function AvicennaInlineSummary({
               {item.category}
             </div>
             <div className="mt-1 text-sm font-bold text-textPrimary">
-              {item.entries}
+              {item.entries} log
             </div>
             <div className="text-[11px] text-purple-500">
-              {item.favoritePoints} fav
+              {item.favoritePoints} favorit
             </div>
           </div>
         ))}

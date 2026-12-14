@@ -1,10 +1,6 @@
 import { Eye, Info, Loader2, Star } from "lucide-react";
 import { AccuracyStars, ScoreBar } from "./AssessmentSharedUi";
-import {
-  formatMonthLabel,
-  type AssessmentReportRow,
-  type AssessmentWeights,
-} from "./assessmentTypes";
+import { type AssessmentReportRow, type AssessmentWeights } from "./assessmentTypes";
 
 export function AssessmentReportTab({
   rows,
@@ -12,9 +8,6 @@ export function AssessmentReportTab({
   error,
   searchQuery,
   avicennaCategories,
-  avicennaMonth,
-  availableAvicennaMonths,
-  onAvicennaMonthChange,
   weights,
   canEdit,
   onWeightsChange,
@@ -25,9 +18,6 @@ export function AssessmentReportTab({
   error: string | null;
   searchQuery: string;
   avicennaCategories: string[];
-  avicennaMonth: string;
-  availableAvicennaMonths: string[];
-  onAvicennaMonthChange: (month: string) => void;
   weights: AssessmentWeights;
   canEdit: boolean;
   onWeightsChange: (key: keyof AssessmentWeights, value: number) => void;
@@ -54,8 +44,8 @@ export function AssessmentReportTab({
               Rapor Penilaian Individu
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-indigo-100">
-              Ringkasan KPI, ketepatan waktu penyelesaian pekerjaan, dan budaya
-              Avicenna Way untuk setiap pegawai.
+              Ringkasan KPI, ketepatan waktu penyelesaian pekerjaan, dan
+              kedisiplinan Avicenna Way untuk setiap pegawai.
             </p>
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-xs text-indigo-100 backdrop-blur-sm">
@@ -155,21 +145,6 @@ export function AssessmentReportTab({
                 KPI mencakup capaian WIG dan Program Kerja.
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs text-textSecondary">
-              <span>Bulan Avicenna Way:</span>
-              <select
-                value={avicennaMonth}
-                onChange={(event) => onAvicennaMonthChange(event.target.value)}
-                className="rounded-lg border border-borderBase bg-bgPrimary px-3 py-1.5 text-xs font-semibold text-textPrimary outline-none focus:border-indigo-500"
-              >
-                {availableAvicennaMonths.map((month) => (
-                  <option key={month} value={month}>
-                    {formatMonthLabel(month)}
-                  </option>
-                ))}
-                <option value="all">Semua Bulan</option>
-              </select>
-            </label>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-[1120px] w-full text-left text-sm">
@@ -203,7 +178,7 @@ export function AssessmentReportTab({
                   </th>
                   <th className="px-4 py-3 font-semibold">
                     <span className="inline-flex items-center gap-2">
-                      Avicenna Way
+                      Kedisiplinan Avicenna Way
                       <span className="font-normal text-purple-500">
                         {weights.avicenna}%
                       </span>
@@ -296,7 +271,7 @@ export function AssessmentReportTab({
                             key={index}
                             size={13}
                             fill={
-                              index < Math.round(row.avicennaScore / 20)
+                                index < Math.round(row.avicennaDiscipline / 20)
                                 ? "currentColor"
                                 : "none"
                             }
@@ -304,16 +279,11 @@ export function AssessmentReportTab({
                         ))}
                       </div>
                       <ScoreBar
-                        value={row.avicennaScore}
+                        value={row.avicennaDiscipline}
                         tone="bg-purple-500"
                       />
                       <div className="mt-2 text-[11px] text-textSecondary">
-                        Disiplin {row.avicennaDiscipline.toFixed(1)}% · Favorit{" "}
-                        {row.avicennaFavoriteScore.toFixed(1)}%
-                      </div>
-                      <div className="text-[11px] text-textSecondary">
-                        {row.avicennaFavorites} favorit · skor akhir{" "}
-                        {row.avicennaScore.toFixed(1)}%
+                        Kedisiplinan log {row.avicennaDiscipline.toFixed(1)}%
                       </div>
                     </td>
                     <td className="px-5 py-4 text-right">
@@ -342,8 +312,8 @@ export function AssessmentReportTab({
 
       {avicennaCategories.length > 0 && (
         <div className="text-xs text-textSecondary">
-          Nilai Avicenna Way dihitung dari total favorit pada kategori yang
-          tersedia ({avicennaCategories.length} kategori).
+          Nilai kedisiplinan Avicenna Way diambil dari pengisian log pada
+          kategori yang tersedia ({avicennaCategories.length} kategori).
         </div>
       )}
     </div>

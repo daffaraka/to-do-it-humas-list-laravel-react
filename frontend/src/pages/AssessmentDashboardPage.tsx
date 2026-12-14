@@ -39,7 +39,6 @@ export default function AssessmentDashboardPage() {
     reportRows,
     avicennaCategories,
     avicennaMonth,
-    setAvicennaMonth,
     availableAvicennaMonths,
     assessmentWeights,
     canEdit,
@@ -186,9 +185,6 @@ export default function AssessmentDashboardPage() {
             error={error}
             searchQuery={searchQuery}
             avicennaCategories={avicennaCategories}
-            avicennaMonth={avicennaMonth}
-            availableAvicennaMonths={availableAvicennaMonths}
-            onAvicennaMonthChange={setAvicennaMonth}
             weights={assessmentWeights}
             canEdit={canEdit}
             onWeightsChange={updateAssessmentWeight}

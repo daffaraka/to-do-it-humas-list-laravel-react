@@ -51,6 +51,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::apiResource('task-weights', TaskWeightController::class);
     Route::apiResource('labels', \App\Http\Controllers\API\LabelController::class);
     Route::get('/avicenna-way', [AvicennaWayController::class, 'index']);
+    Route::get('/avicenna-way/department-summary', [AvicennaWayController::class, 'departmentSummary']);
     Route::get('/avicenna-way/report', [AvicennaWayController::class, 'report']);
     Route::put('/avicenna-way/{category}', [AvicennaWayController::class, 'update']);
     Route::post('/avicenna-way/{category}/analyze', [AvicennaWayController::class, 'analyze'])

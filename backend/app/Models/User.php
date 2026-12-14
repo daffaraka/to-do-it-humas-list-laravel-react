@@ -39,6 +39,12 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Department::class);
     }
+
+    public function viewDepartments()
+    {
+        return $this->belongsToMany(Department::class, 'user_department_views')
+            ->withTimestamps();
+    }
     public function role()
     {
         return $this->belongsTo(Role::class);

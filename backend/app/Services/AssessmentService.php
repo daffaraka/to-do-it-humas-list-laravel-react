@@ -121,15 +121,19 @@ class AssessmentService
     {
         $snapshot = $this->loadWorkspaceSnapshot($user);
         $individualData = $this->computeIndividualRows($snapshot);
-        $avicennaReport = $this->avicennaWayController->buildReportData($user, $month, true);
+        // The Individual tab has no period selector, so keep it consistent with
+        // the Avicenna Way dashboard and summarize all available log periods.
+        $avicennaReport = $this->avicennaWayController->buildReportData($user, null, true);
         $avicennaLookup = $this->indexAvicennaMembers($avicennaReport);
         $notes = $this->getNotes('individual');
         $categories = $avicennaReport['categories'] ?? [];
 
         $individuals = array_map(function (array $row) use ($avicennaLookup, $categories, $notes): array {
             $member = $this->findAvicennaMember($avicennaLookup, $row['id'], $row['name']);
+            $avicenna = $this->computeAvicennaScores($categories, $member);
             $row['note'] = $notes[$row['id']] ?? '';
             $row['avicenna_summary'] = $this->buildInlineAvicennaSummary($categories, $member);
+            $row['avicenna_discipline'] = $avicenna['avicenna_discipline'];
 
             return $row;
         }, $individualData['rows']);
@@ -146,6 +150,7 @@ class AssessmentService
             'departments' => $departments,
             'individuals' => $individuals,
             'avicenna_categories' => $categories,
+            'available_months' => $avicennaReport['available_months'] ?? [],
             'can_edit' => $this->canEdit($user),
         ];
     }
@@ -155,7 +160,7 @@ class AssessmentService
         $snapshot = $this->loadWorkspaceSnapshot($user);
         $individualData = $this->computeIndividualRows($snapshot);
         $weights = $this->getWeights();
-        $avicennaReport = $this->avicennaWayController->buildReportData($user, $month, true);
+        $avicennaReport = $this->avicennaWayController->buildReportData($user, null, true);
         $avicennaLookup = $this->indexAvicennaMembers($avicennaReport);
         $categories = $avicennaReport['categories'] ?? [];
 
@@ -213,7 +218,7 @@ class AssessmentService
         }
 
         $memberId = $scope === 'individual' ? $targetId : '';
-        $avicennaReport = $this->avicennaWayController->buildReportData($user, $month, true, $memberId);
+        $avicennaReport = $this->avicennaWayController->buildReportData($user, null, true, $memberId);
         $member = $this->resolveAvicennaMemberForDetails($avicennaReport, $snapshot, $scope, $targetId);
 
         return [

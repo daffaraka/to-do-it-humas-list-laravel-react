@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\AvicennaWaySheet;
+use App\Models\Department;
 use App\Models\User;
 use App\Support\DepartmentVisibility;
 use App\Support\ResponseCache;
@@ -177,25 +178,40 @@ class AvicennaWayController extends Controller
     public function index(Request $request)
     {
         $userId = $request->user()->id;
+        $departmentId = trim((string) $request->input('department_id', ''));
+        $departmentNames = $this->visibleDepartmentUserNames($request, $departmentId);
 
         $payload = ResponseCache::rememberGlobal(
             ResponseCache::NS_AVICENNA,
-            'sheets:all',
+            'sheets:all:' . ($departmentId !== '' ? $departmentId : 'all'),
             60,
-            function () use ($userId): array {
+            function () use ($userId, $departmentNames): array {
                 $allSheets = AvicennaWaySheet::query()->get()->groupBy('category');
 
                 // Avicenna Way is a collaborative workbook. The rows are not owned by
                 // the account that initially created the sheet, so every user must see
                 // the complete, de-duplicated dataset.
-                return collect(self::CATEGORIES)->map(function (string $category) use ($allSheets, $userId) {
+                return collect(self::CATEGORIES)->map(function (string $category) use ($allSheets, $userId, $departmentNames) {
                     $defaults = $this->defaults($category);
                     $sources = $allSheets->get($category, collect());
                     $source = $sources->first();
 
                     $deduplicated = $this->deduplicateCategorySheets($sources, $defaults['columns']);
                     $columns = $deduplicated['columns'];
-                    $rows = $this->sortRowsByDateDescending($columns, $deduplicated['rows'] ?: $defaults['rows']);
+                    $rows = $deduplicated['rows'];
+                    if ($departmentNames !== null) {
+                        $nameIndex = array_search('Nama', $columns, true);
+                        $nameIndex = $nameIndex === false ? 0 : $nameIndex;
+                        $rows = array_values(array_filter(
+                            $rows,
+                            fn (array $row): bool => in_array(
+                                $this->normalizePersonName($row[$nameIndex] ?? ''),
+                                $departmentNames,
+                                true,
+                            ),
+                        ));
+                    }
+                    $rows = $this->sortRowsByDateDescending($columns, $rows ?: $defaults['rows']);
 
                     if ($source instanceof AvicennaWaySheet) {
                         $source->setAttribute('columns', $columns);
@@ -215,9 +231,78 @@ class AvicennaWayController extends Controller
         return response()->json($payload);
     }
 
+    public function departmentSummary(Request $request)
+    {
+        $departments = DepartmentVisibility::apply(Department::query(), $request->user(), 'id')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $summary = $departments->map(function (Department $department) use ($request): array {
+            $names = $this->visibleDepartmentUserNames($request, (string) $department->id) ?? [];
+            $departmentReport = $this->buildReportData($request->user(), null, false, '', (string) $department->id);
+            $categoryTotals = $departmentReport['category_totals'] ?? [];
+            $categoryStats = collect(self::CATEGORIES)->mapWithKeys(fn (string $category): array => [
+                $category => ['logs' => 0, 'favorites' => 0],
+            ])->all();
+            foreach (self::CATEGORIES as $category) {
+                $stats = $categoryTotals[$category] ?? [];
+                $categoryStats[$category]['logs'] = (int) ($stats['entries'] ?? 0);
+                $categoryStats[$category]['favorites'] = (int) ($stats['favorite_points'] ?? 0);
+            }
+            $totalLogs = array_sum(array_column($categoryStats, 'logs'));
+            $totalFavorites = array_sum(array_column($categoryStats, 'favorites'));
+
+            $loggedDays = 0;
+            $expectedDays = 0;
+            foreach ($departmentReport['roles'] ?? [] as $role) {
+                foreach ($role['members'] ?? [] as $member) {
+                    foreach ($member['categories'] ?? [] as $stats) {
+                        $loggedCount = count($stats['dates'] ?? []);
+                        $missingCount = count($stats['missing_dates'] ?? []);
+                        $loggedDays += $loggedCount;
+                        $expectedDays += $loggedCount + $missingCount;
+                    }
+                }
+            }
+
+            return [
+                'id' => (string) $department->id,
+                'name' => $department->name,
+                'total_logs' => $totalLogs,
+                'total_favorites' => $totalFavorites,
+                'discipline' => $expectedDays > 0 ? min(100, ($loggedDays / $expectedDays) * 100) : 0,
+                'category_stats' => $categoryStats,
+                'sheet_counts' => collect($categoryStats)->map(
+                    fn (array $stats, string $category): array => [
+                        'category' => $category,
+                        'logs' => $stats['logs'],
+                        'favorites' => $stats['favorites'],
+                    ],
+                )->values()->all(),
+            ];
+        })->values();
+
+        $summary = $summary->groupBy(
+            fn (array $row): string => json_encode($row['sheet_counts'] ?? []),
+        )->flatMap(function ($sameComposition): array {
+            $canonicalDiscipline = (float) ($sameComposition->first()['discipline'] ?? 0);
+            return $sameComposition
+                ->map(fn (array $row): array => [...$row, 'discipline' => $canonicalDiscipline])
+                ->values()
+                ->all();
+        })->values();
+
+        return response()->json($summary);
+    }
+
     public function update(Request $request, string $category)
     {
         abort_unless(in_array($category, self::CATEGORIES, true), 404);
+
+        $departmentId = trim((string) $request->input('department_id', ''));
+        $departmentNames = $this->visibleDepartmentUserNames($request, $departmentId);
+        if ($departmentNames !== null && $departmentNames === []) {
+            return response()->json(['message' => 'Departemen tidak memiliki pegawai yang dapat diisi.'], 422);
+        }
 
         $validated = $request->validate([
             'columns' => ['sometimes', 'array', 'min:1'],
@@ -250,13 +335,30 @@ class AvicennaWayController extends Controller
             $cleanedRows[] = $normalizedRow;
         }
 
+        $sheets = AvicennaWaySheet::where('category', $category)->get();
+        if ($departmentNames !== null) {
+            $existing = $this->deduplicateCategorySheets($sheets, $defaults['columns']);
+            $nameIndex = array_search('Nama', $columns, true);
+            $nameIndex = $nameIndex === false ? 0 : $nameIndex;
+            $cleanedRows = array_merge(
+                array_values(array_filter(
+                    $existing['rows'],
+                    fn (array $row): bool => !in_array(
+                        $this->normalizePersonName($row[$nameIndex] ?? ''),
+                        $departmentNames,
+                        true,
+                    ),
+                )),
+                $cleanedRows,
+            );
+        }
+
         $rows = $this->sortRowsByDateDescending($columns, $cleanedRows ?: $defaults['rows']);
 
         // Keep the workbook collaborative. All accounts read the combined
         // category data, so synchronize the saved snapshot to every existing
         // category sheet; otherwise a deleted row could reappear from another
         // user's older copy on the next refresh.
-        $sheets = AvicennaWaySheet::where('category', $category)->get();
         if ($sheets->isEmpty()) {
             $sheet = AvicennaWaySheet::create([
                 'id' => (string) Str::uuid(),
@@ -280,6 +382,26 @@ class AvicennaWayController extends Controller
         return response()->json($sheet);
     }
 
+    private function visibleDepartmentUserNames(Request $request, string $departmentId): ?array
+    {
+        if ($departmentId === '') {
+            return null;
+        }
+
+        return User::query()
+            ->where(function ($query) use ($departmentId): void {
+                $query
+                    ->where('department_id', $departmentId)
+                    ->orWhereHas('viewDepartments', fn ($departmentQuery) =>
+                        $departmentQuery->where('departments.id', $departmentId));
+            })
+            ->pluck('name')
+            ->map(fn (string $name): string => $this->normalizePersonName($name))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
     public function report(Request $request)
     {
         $isAssessmentMode = $request->input('mode') === 'assessment';
@@ -295,21 +417,30 @@ class AvicennaWayController extends Controller
         ?string $month = null,
         bool $isAssessmentMode = false,
         string $memberId = '',
+        string $departmentId = '',
     ): array {
         $monthCacheSegment = $month ?? 'all';
         $memberCacheSegment = $memberId !== '' ? ":member:{$memberId}" : '';
-        $cacheKey = ($isAssessmentMode ? "report:assessment:{$monthCacheSegment}" : "report:{$monthCacheSegment}") . $memberCacheSegment;
+        $departmentCacheSegment = $departmentId !== '' ? ":department:{$departmentId}" : '';
+        $cacheKey = ($isAssessmentMode ? "report:assessment:{$monthCacheSegment}" : "report:{$monthCacheSegment}") . $memberCacheSegment . $departmentCacheSegment;
 
         return ResponseCache::rememberForVisibility(
             ResponseCache::NS_AVICENNA,
             $user,
             $cacheKey,
             60,
-            function () use ($user, $isAssessmentMode, $month, $memberId): array {
-                $visibleUsers = DepartmentVisibility::apply(
-                    User::query()->with(['role:id,name', 'department:id,name']),
-                    $user,
-                )->orderBy('name')->get();
+            function () use ($user, $isAssessmentMode, $month, $memberId, $departmentId): array {
+                $visibleUsersQuery = User::query()->with(['role:id,name', 'department:id,name', 'viewDepartments:id,name']);
+                if ($departmentId !== '') {
+                    $visibleUsersQuery->where(function ($query) use ($departmentId): void {
+                        $query->where('department_id', $departmentId)
+                            ->orWhereHas('viewDepartments', fn ($departmentQuery) =>
+                                $departmentQuery->where('departments.id', $departmentId));
+                    });
+                } else {
+                    $visibleUsersQuery = DepartmentVisibility::apply($visibleUsersQuery, $user);
+                }
+                $visibleUsers = $visibleUsersQuery->orderBy('name')->get();
 
                 $userByName = $visibleUsers->keyBy(fn (User $visibleUser) => $this->normalizePersonName($visibleUser->name));
                 $sheetsByCategory = AvicennaWaySheet::query()

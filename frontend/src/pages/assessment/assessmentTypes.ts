@@ -64,6 +64,7 @@ export type AssessmentRow = AssessmentUser & {
   punctualityCompleted: number;
   punctualityTotal: number;
   accuracy: number;
+  avicennaDiscipline: number;
   note?: string;
   avicennaSummary?: AssessmentInlineAvicennaSummary | null;
 };
@@ -155,6 +156,7 @@ export type AssessmentIndividualsResponse = {
   departments: string[];
   individuals: AssessmentRow[];
   avicennaCategories: string[];
+  availableMonths: string[];
   canEdit: boolean;
 };
 

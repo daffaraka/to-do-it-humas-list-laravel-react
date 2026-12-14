@@ -1,14 +1,18 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import ExcelJS from "exceljs";
 import {
   AlertCircle,
+  Building2,
   Check,
   Download,
+  Loader2,
   Plus,
   Save,
   Search,
   X,
 } from "lucide-react";
+import { cachedGet } from "@/lib/api";
 import {
   AVICENNA_CATEGORIES,
   getTodayIsoDate,
@@ -23,6 +27,113 @@ import {
 } from "@/hooks/useAvicennaWaySheets";
 
 const DEFAULT_OPEN_DATE_GROUPS = 3;
+
+type DepartmentOption = {
+  id: string;
+  name: string;
+  totalLogs?: number;
+  totalFavorites?: number;
+  discipline?: number;
+  categoryStats?: Record<string, { logs: number; favorites: number }>;
+  sheetCounts?: { category: string; logs: number; favorites: number }[];
+};
+
+function DepartmentChooser({
+  departments,
+  isLoading,
+  onSelect,
+}: {
+  departments: DepartmentOption[];
+  isLoading: boolean;
+  onSelect: (departmentId: string) => void;
+}) {
+  return (
+    <div className="flex-1 overflow-y-auto bg-bgPrimary p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <AvicennaWayBanner />
+        <section className="rounded-2xl border border-borderBase bg-bgSecondary p-5 shadow-sm sm:p-6">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-500">
+              <Building2 size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-textPrimary">
+                Pilih Departemen
+              </h2>
+              <p className="mt-1 text-sm text-textSecondary">
+                Pilih departemen terlebih dahulu untuk membuka pengisian Log
+                Avicenna Way.
+              </p>
+            </div>
+          </div>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16 text-sm text-textSecondary">
+              <Loader2 size={18} className="mr-2 animate-spin" /> Memuat departemen...
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+              {departments.map((department) => (
+                <button
+                  key={department.id}
+                  type="button"
+                  onClick={() => onSelect(department.id)}
+                  className="group rounded-2xl border border-borderBase bg-gradient-to-br from-bgPrimary to-bgGlass/40 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/10"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-semibold text-textPrimary">
+                        {department.name}
+                      </span>
+                      <span className="text-xs font-bold text-indigo-500">
+                        {(department.discipline ?? 0).toFixed(1)}% disiplin
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-5 gap-1.5">
+                      {AVICENNA_CATEGORIES.map((category) => {
+                        const stats = department.sheetCounts?.find(
+                          (item) => item.category === category,
+                        ) || department.categoryStats?.[category] || {
+                          logs: 0,
+                          favorites: 0,
+                        };
+                        return (
+                          <div
+                            key={category}
+                            className="rounded-lg border border-borderBase bg-bgSecondary px-1.5 py-1.5 text-center"
+                            title={`${category}: ${stats.logs} log, ${stats.favorites} favorit`}
+                          >
+                            <div className="truncate text-[9px] font-semibold text-textSecondary">
+                              {category}
+                            </div>
+                            <div className="mt-1 text-xs font-bold text-textPrimary">
+                              {stats.logs}
+                            </div>
+                            <div className="text-[9px] text-purple-500">
+                              {stats.favorites} fav
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2 flex gap-4 text-[11px] text-textSecondary">
+                      <span>{department.totalLogs ?? 0} total log</span>
+                      <span>{department.totalFavorites ?? 0} total favorit</span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+              {departments.length === 0 && (
+                <p className="col-span-full py-10 text-center text-sm text-textSecondary">
+                  Belum ada departemen yang dapat dipilih.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
 
 async function downloadAvicennaWorkbook(
   sheets: Record<string, AvicennaWaySheet>,
@@ -408,6 +519,33 @@ function AvicennaWayFilterBar({
 }
 
 export default function AvicennaWayPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const departmentId = searchParams.get("department_id") || "";
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [isDepartmentsLoading, setIsDepartmentsLoading] = useState(true);
+  useEffect(() => {
+    Promise.all([
+      cachedGet<DepartmentOption[]>("/departments"),
+      cachedGet<DepartmentOption[]>("/avicenna-way/department-summary?v=10"),
+    ])
+      .then(([departmentResponse, summaryResponse]) => {
+        const summaries = Array.isArray(summaryResponse.data)
+          ? summaryResponse.data
+          : [];
+        const summaryById = new Map(summaries.map((item) => [item.id, item]));
+        const departmentData = Array.isArray(departmentResponse.data)
+          ? departmentResponse.data
+          : [];
+        setDepartments(
+          departmentData.map((department) => ({
+            ...department,
+            ...(summaryById.get(department.id) || {}),
+          })),
+        );
+      })
+      .finally(() => setIsDepartmentsLoading(false));
+  }, []);
+
   const {
     activeCategory,
     sheets,
@@ -436,6 +574,7 @@ export default function AvicennaWayPage() {
     clearAnalysis,
     analyzeRow,
   } = useAvicennaWaySheets();
+  const selectedDepartment = departments.find((department) => department.id === departmentId);
   const {
     isGroupCollapsed,
     toggleGroup,
@@ -458,10 +597,48 @@ export default function AvicennaWayPage() {
     });
   };
 
+  if (!departmentId) {
+    return (
+      <DepartmentChooser
+        departments={departments}
+        isLoading={isDepartmentsLoading}
+        onSelect={(nextDepartmentId) => {
+          setSearchParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set("department_id", nextDepartmentId);
+            next.delete("tab");
+            return next;
+          });
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex-1 overflow-y-auto bg-bgPrimary p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-[1920px] space-y-5">
         <AvicennaWayBanner />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/20 bg-indigo-500/[0.04] px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-textSecondary">
+            <Building2 size={16} className="text-indigo-500" />
+            Departemen: <span className="font-bold text-textPrimary">{selectedDepartment?.name || "Departemen terpilih"}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchParams((current) => {
+                const next = new URLSearchParams(current);
+                next.delete("department_id");
+                next.delete("tab");
+                return next;
+              });
+            }}
+            className="rounded-lg border border-borderBase bg-bgSecondary px-3 py-1.5 text-xs font-semibold text-textSecondary transition hover:text-textPrimary"
+          >
+            Ganti Departemen
+          </button>
+        </div>
 
         <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderBase bg-bgSecondary/95 px-3.5 py-2.5 shadow-sm backdrop-blur-sm">
           <SaveStatusBadge saveState={saveState} />

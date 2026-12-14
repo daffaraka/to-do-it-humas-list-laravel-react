@@ -57,6 +57,8 @@ export interface MasterUserItem {
   departmentId?: string;
   roleId?: string;
   department?: MasterDepartmentRef | null;
+  viewDepartments?: MasterDepartmentRef[];
+  view_departments?: MasterDepartmentRef[];
   role?: MasterRoleRef | null;
   createdAt?: string;
   updatedAt?: string;

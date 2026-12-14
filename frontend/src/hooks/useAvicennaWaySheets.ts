@@ -37,13 +37,16 @@ function extractErrorMessage(error: unknown): string {
   return "Analisis AI gagal diproses.";
 }
 
-function useAvicennaWayPersistence() {
+function useAvicennaWayPersistence(departmentId: string) {
   const [sheets, setSheets] = useState<Record<string, AvicennaWaySheet>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const pendingSheetsRef = useRef<Record<string, AvicennaWaySheet>>({});
   const isMountedRef = useRef(true);
+  const requestSuffix = departmentId
+    ? `?department_id=${encodeURIComponent(departmentId)}`
+    : "";
 
   const saveSheet = useCallback((sheetToSave: AvicennaWaySheet) => {
     delete pendingSheetsRef.current[sheetToSave.category];
@@ -55,7 +58,7 @@ function useAvicennaWayPersistence() {
     }
 
     api
-      .put(`/avicenna-way/${encodeURIComponent(sheetToSave.category)}`, {
+      .put(`/avicenna-way/${encodeURIComponent(sheetToSave.category)}${requestSuffix}`, {
         columns: sheetToSave.columns,
         rows: sortedRows.map((row) => row.cells),
       })
@@ -69,7 +72,7 @@ function useAvicennaWayPersistence() {
           setSaveState("error");
         }
       });
-  }, []);
+  }, [requestSuffix]);
 
   const flushPendingSaves = useCallback(() => {
     const entries = Object.entries(pendingSheetsRef.current);
@@ -89,7 +92,7 @@ function useAvicennaWayPersistence() {
     const timers = saveTimers.current;
 
     api
-      .get<AvicennaWaySheetResponse[]>("/avicenna-way")
+      .get<AvicennaWaySheetResponse[]>(`/avicenna-way${requestSuffix}`)
       .then(({ data }) => {
         if (!isMountedRef.current) return;
         const next: Record<string, AvicennaWaySheet> = {};
@@ -126,7 +129,7 @@ function useAvicennaWayPersistence() {
       Object.values(timers).forEach(clearTimeout);
       flushPendingSaves();
     };
-  }, [flushPendingSaves]);
+  }, [flushPendingSaves, requestSuffix]);
 
   const updateSheet = useCallback(
     (
@@ -155,9 +158,10 @@ function useAvicennaWayPersistence() {
 }
 
 export function useAvicennaWaySheets() {
-  const { sheets, setSheets, isLoading, saveState, updateSheet } =
-    useAvicennaWayPersistence();
   const [searchParams, setSearchParams] = useSearchParams();
+  const departmentId = searchParams.get("department_id") || "";
+  const { sheets, setSheets, isLoading, saveState, updateSheet } =
+    useAvicennaWayPersistence(departmentId);
   const activeCategory = resolveCategoryParam(searchParams.get("tab"));
   const [pinnedRowDates, setPinnedRowDates] = useState<Record<string, string>>(
     {},

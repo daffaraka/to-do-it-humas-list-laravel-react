@@ -63,7 +63,10 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
         if (!initialData && res.data.length > 0) setRoleId(res.data[0].id);
       }).catch(console.error);
 
-      if (!initialData && departments.length > 0) setDepartmentId(departments[0].id);
+      if (!initialData && departments.length > 0) {
+        setDepartmentId(departments[0].id);
+        setSelectedDepartmentIds([departments[0].id]);
+      }
     } else if (type === 'kpis') {
       if (!initialData && (user as any)?.department?.id) {
         setDepartmentId((user as any).department.id);
@@ -83,6 +86,12 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
         setName(initialData.name || '');
         setEmail(initialData.email || '');
         setDepartmentId(initialData.departmentId || (initialData.department?.id) || '');
+        const viewDepartments = initialData.viewDepartments || initialData.view_departments || [];
+        setSelectedDepartmentIds(
+          viewDepartments.length > 0
+            ? viewDepartments.map((department: any) => department.id)
+            : [initialData.departmentId || initialData.department?.id].filter(Boolean),
+        );
         setRoleId(initialData.roleId || (initialData.role?.id) || '');
       } else if (type === 'kpis') {
         setTitle(initialData.title || '');
@@ -121,7 +130,13 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       if (initialData) {
         // EDIT MODE
         if (type === 'users') {
-          const payload: any = { name, email, departmentId, roleId };
+          const payload: any = {
+            name,
+            email,
+            departmentId,
+            roleId,
+            departmentIds: Array.from(new Set([...selectedDepartmentIds, departmentId])),
+          };
           if (password) payload.password = password;
           await api.patch(`/users/${initialData.id}`, payload);
         } else if (type === 'kpis') {
@@ -144,7 +159,14 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       } else {
         // CREATE MODE
         if (type === 'users') {
-          await api.post('/users', { name, email, password, departmentId, roleId });
+          await api.post('/users', {
+            name,
+            email,
+            password,
+            departmentId,
+            roleId,
+            departmentIds: Array.from(new Set([...selectedDepartmentIds, departmentId])),
+          });
         } else if (type === 'kpis') {
           await api.post('/kpis', {
             title,
@@ -243,6 +265,52 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                 })}
               </div>
               {departments.length === 0 && <p className="text-xs text-textSecondary">Belum ada departemen.</p>}
+            </div>
+          )}
+
+          {type === 'users' && (
+            <div className="space-y-2 rounded-2xl border border-borderBase bg-bgGlass/40 p-4">
+              <div>
+                <label className="text-sm font-semibold text-textPrimary">
+                  Departemen yang dapat diakses
+                </label>
+                <p className="mt-1 text-xs text-textSecondary">
+                  Checklist satu atau beberapa departemen. Departemen pertama yang dipilih menjadi departemen utama.
+                </p>
+              </div>
+              <div className="grid max-h-52 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {departments.map((department) => {
+                  const checked = selectedDepartmentIds.includes(department.id);
+                  return (
+                    <label key={department.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-borderBase bg-bgSecondary px-3 py-2 text-sm text-textPrimary transition hover:border-indigo-400">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setSelectedDepartmentIds((current) => {
+                            const next = checked
+                              ? current.filter((id) => id !== department.id)
+                              : [...current, department.id];
+                            setDepartmentId((primary) =>
+                              primary === department.id && checked
+                                ? next[0] || ''
+                                : primary || next[0] || '',
+                            );
+                            return next;
+                          });
+                        }}
+                        className="h-4 w-4 accent-indigo-600"
+                      />
+                      <span>{department.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {selectedDepartmentIds.length > 0 && (
+                <p className="text-[11px] text-indigo-500">
+                  Departemen utama: {departments.find((department) => department.id === departmentId)?.name || '-'}
+                </p>
+              )}
             </div>
           )}
 
@@ -442,31 +510,6 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-textSecondary flex items-center gap-2">
-                    <Briefcase size={14} className="text-indigo-400" />
-                    Departemen <span className="text-red-400">*</span>
-                  </label>
-                  <div className="relative">
-                    <select
-                      required
-                      value={departmentId}
-                      onChange={(e) => setDepartmentId(e.target.value)}
-                      className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl p-3 pr-10 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all appearance-none"
-                    >
-                      {assignableDepartments.map(d => (
-                        <option key={d.id} value={d.id} className="bg-bgSecondary text-textPrimary">{d.name}</option>
-                      ))}
-                    </select>
-                    <div className="absolute top-1/2 -translate-y-1/2 right-3 pointer-events-none">
-                      <svg className="w-4 h-4 text-textSecondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                    </div>
-                  </div>
-                  {selectedRole && selectedRole.name.toLowerCase() !== 'admin' && assignableDepartments.length === 0 && (
-                    <p className="mt-1 text-xs text-red-500">Role ini belum memiliki departemen yang dapat dilihat. Atur terlebih dahulu pada tab Roles.</p>
-                  )}
-                </div>
-
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-textSecondary flex items-center gap-2">
                     <User size={14} className="text-indigo-400" />

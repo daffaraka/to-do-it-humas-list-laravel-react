@@ -31,9 +31,7 @@ export function useAssessmentData(activeTab: AssessmentTabKey) {
   const [reportRows, setReportRows] = useState<AssessmentReportRow[]>([]);
   const [avicennaCategories, setAvicennaCategories] = useState<string[]>([]);
   const [availableMonthsRaw, setAvailableMonthsRaw] = useState<string[]>([]);
-  const [avicennaMonth, setAvicennaMonth] = useState<string>(() =>
-    getCurrentYearMonth(),
-  );
+  const [avicennaMonth, setAvicennaMonth] = useState<string>("all");
   const [assessmentWeights, setAssessmentWeights] = useState<AssessmentWeights>(
     DEFAULT_ASSESSMENT_WEIGHTS,
   );
@@ -71,7 +69,7 @@ export function useAssessmentData(activeTab: AssessmentTabKey) {
 
       if (activeTab === "individual") {
         const res = await cachedGet<AssessmentIndividualsResponse>(
-          `/assessment/individuals?month=${monthParam}`,
+          `/assessment/individuals?month=${monthParam}&schema=4`,
         );
         if (!active) return;
         setSummary(res.data?.summary || EMPTY_SUMMARY);
@@ -86,6 +84,16 @@ export function useAssessmentData(activeTab: AssessmentTabKey) {
             ? res.data.avicennaCategories
             : [],
         );
+        const availableMonths = Array.isArray(res.data?.availableMonths)
+          ? res.data.availableMonths
+          : [];
+        if (
+          avicennaMonth !== "all" &&
+          availableMonths.length > 0 &&
+          !availableMonths.includes(avicennaMonth)
+        ) {
+          setAvicennaMonth(availableMonths[0]);
+        }
         setCanEdit(Boolean(res.data?.canEdit));
         return;
       }
@@ -105,6 +113,16 @@ export function useAssessmentData(activeTab: AssessmentTabKey) {
       setAvailableMonthsRaw(
         Array.isArray(res.data?.availableMonths) ? res.data.availableMonths : [],
       );
+      const availableMonths = Array.isArray(res.data?.availableMonths)
+        ? res.data.availableMonths
+        : [];
+      if (
+        avicennaMonth !== "all" &&
+        availableMonths.length > 0 &&
+        !availableMonths.includes(avicennaMonth)
+      ) {
+        setAvicennaMonth(availableMonths[0]);
+      }
       setCanEdit(Boolean(res.data?.canEdit));
     };
 

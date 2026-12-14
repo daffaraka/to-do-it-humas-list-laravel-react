@@ -306,7 +306,7 @@ export function AssessmentIndividualTab({
                     </div>
                   </div>
                   <AvicennaInlineSummary summary={row.avicennaSummary} />
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-4">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-textSecondary">
@@ -315,6 +315,12 @@ export function AssessmentIndividualTab({
                         <span className="font-bold text-amber-600">
                           {row.punctuality.toFixed(1)}%
                         </span>
+                      </div>
+                      <div className="mt-2 flex items-center gap-1">
+                        <AccuracyStars
+                          value={Math.round(row.punctuality / 20)}
+                          disabled
+                        />
                       </div>
                       <div className="mt-3">
                         <ScoreBar
@@ -342,8 +348,36 @@ export function AssessmentIndividualTab({
                           disabled
                         />
                       </div>
+                      <div className="mt-3">
+                        <ScoreBar value={row.accuracy} tone="bg-emerald-500" />
+                      </div>
                       <div className="mt-2 text-[11px] text-textSecondary">
                         Rata-rata rating seluruh board selesai
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-purple-500/20 bg-purple-500/[0.04] p-4">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-textSecondary">
+                          Kedisiplinan Avicenna Way
+                        </span>
+                        <span className="font-bold text-purple-600">
+                          {row.avicennaDiscipline.toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-center gap-1">
+                        <AccuracyStars
+                          value={Math.round(row.avicennaDiscipline / 20)}
+                          disabled
+                        />
+                      </div>
+                      <div className="mt-3">
+                        <ScoreBar
+                          value={row.avicennaDiscipline}
+                          tone="bg-purple-500"
+                        />
+                      </div>
+                      <div className="mt-2 text-[11px] text-textSecondary">
+                        Kedisiplinan log Avicenna Way
                       </div>
                     </div>
                   </div>

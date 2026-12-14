@@ -26,9 +26,9 @@ class UserController extends Controller
             60,
             function () use ($request, $user, $mode): array {
                 $query = $mode === 'assessment'
-                    ? User::with(['role:id,name', 'department:id,name'])
+                    ? User::with(['role:id,name', 'department:id,name', 'viewDepartments:id,name'])
                         ->select(['id', 'name', 'email', 'role_id', 'department_id'])
-                    : User::with(['role.viewDepartments:id,name', 'department']);
+                    : User::with(['role.viewDepartments:id,name', 'viewDepartments:id,name', 'department']);
 
                 if ($request->boolean('department_scope')) {
                     if ($mode === 'assessment') {
@@ -86,12 +86,19 @@ class UserController extends Controller
             'password' => 'required|string|min:6',
             'department_id' => 'required|exists:departments,id',
             'role_id' => 'required|exists:roles,id',
+            'department_ids' => 'sometimes|array',
+            'department_ids.*' => 'uuid|exists:departments,id',
         ]);
         
         $data['password'] = Hash::make($data['password']);
         $user = User::create($data);
+        $user->viewDepartments()->sync(array_values(array_unique(array_merge(
+            $validated['department_ids'] ?? [],
+            [$validated['department_id']],
+        ))));
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_AVICENNA, ResponseCache::NS_MASTER);
         
-        return response()->json($user->load(['role', 'department']), 201);
+        return response()->json($user->load(['role', 'department', 'viewDepartments']), 201);
     }
 
     public function show($id) {
@@ -106,6 +113,8 @@ class UserController extends Controller
             'email' => 'sometimes|email|unique:users,email,'.$id,
             'department_id' => 'sometimes|exists:departments,id',
             'role_id' => 'sometimes|exists:roles,id',
+            'department_ids' => 'sometimes|array',
+            'department_ids.*' => 'uuid|exists:departments,id',
         ];
         
         if ($request->filled('password')) {
@@ -119,7 +128,14 @@ class UserController extends Controller
         }
         
         $user->update($data);
-        return response()->json($user->load(['role', 'department']));
+        if (array_key_exists('department_ids', $data)) {
+            $user->viewDepartments()->sync(array_values(array_unique(array_merge(
+                $data['department_ids'],
+                [$user->department_id],
+            ))));
+        }
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_AVICENNA, ResponseCache::NS_MASTER);
+        return response()->json($user->load(['role', 'department', 'viewDepartments']));
     }
 
     public function destroy($id) {
