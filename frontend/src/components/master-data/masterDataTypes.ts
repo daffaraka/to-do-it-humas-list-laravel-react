@@ -271,7 +271,7 @@ export const MASTER_TABS: MasterTabConfig[] = [
   {
     id: "boards",
     label: "Board",
-    title: "Data Board (Program Kerja)",
+    title: "Data Board (Non WIG / Program Kerja)",
     endpoint: "/boards?owned_only=1",
     searchPlaceholder: "Cari judul board, WIG, PIC, atau departemen...",
     allowCreate: true,
@@ -292,7 +292,7 @@ export const MASTER_TABS: MasterTabConfig[] = [
   {
     id: "kategori-program-kerja",
     label: "Kategori Program",
-    title: "Data Kategori Program Kerja",
+    title: "Data Kategori Non WIG (Program Kerja)",
     endpoint: "/kategori-program-kerja",
     searchPlaceholder: "Cari nama kategori program...",
     allowCreate: true,

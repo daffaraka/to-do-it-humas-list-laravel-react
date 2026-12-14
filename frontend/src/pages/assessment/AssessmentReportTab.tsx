@@ -26,10 +26,7 @@ export function AssessmentReportTab({
   const filteredRows = rows.filter((row) =>
     row.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
-  const weightTotal = Object.values(weights).reduce(
-    (sum, value) => sum + value,
-    0,
-  );
+  const weightTotal = weights.wig + weights.program + weights.punctuality + weights.accuracy + weights.avicenna;
   const validWeights = weightTotal === 100;
 
   return (
@@ -76,9 +73,10 @@ export function AssessmentReportTab({
             Total {weightTotal}% {validWeights ? "· Valid" : "· Harus 100%"}
           </span>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {([
-            ["kpi", "KPI", "indigo"],
+            ["wig", "WIG", "indigo"],
+            ["program", "Non WIG (Program Kerja)", "emerald"],
             ["punctuality", "Ketepatan Waktu", "amber"],
             ["accuracy", "Ketelitian", "emerald"],
             ["avicenna", "Avicenna Way", "purple"],
@@ -113,7 +111,7 @@ export function AssessmentReportTab({
             <span className="font-semibold text-textPrimary">
               Komposisi nilai akhir:
             </span>{" "}
-            KPI (WIG 70% + Program Kerja 30%) {weights.kpi}% · Ketepatan Waktu{" "}
+            WIG {weights.wig}% · Non WIG (Program Kerja) {weights.program}% · Ketepatan Waktu{" "}
             {weights.punctuality}% · Ketelitian {weights.accuracy}% · Avicenna
             Way {weights.avicenna}%. Pekerjaan yang belum selesai tidak menambah
             nilai ketepatan waktu.
@@ -142,7 +140,7 @@ export function AssessmentReportTab({
                 Ringkasan Nilai
               </h3>
               <p className="mt-1 text-xs text-textSecondary">
-                KPI mencakup capaian WIG dan Program Kerja.
+                KPI mencakup capaian WIG dan Non WIG (Program Kerja).
               </p>
             </div>
           </div>
@@ -152,14 +150,8 @@ export function AssessmentReportTab({
                 <tr>
                   <th className="px-5 py-3 font-semibold">Nama</th>
                   <th className="px-4 py-3 font-semibold">Jumlah Pekerjaan</th>
-                  <th className="px-4 py-3 font-semibold">
-                    <span className="inline-flex items-center gap-2">
-                      KPI (WIG + Program Kerja)
-                      <span className="font-normal text-indigo-500">
-                        {weights.kpi}%
-                      </span>
-                    </span>
-                  </th>
+                  <th className="px-4 py-3 font-semibold">WIG <span className="font-normal text-indigo-500">{weights.wig}%</span></th>
+                  <th className="px-4 py-3 font-semibold">Non WIG (Program Kerja) <span className="font-normal text-emerald-500">{weights.program}%</span></th>
                   <th className="px-4 py-3 font-semibold">
                     <span className="inline-flex items-center gap-2">
                       Ketepatan Waktu
@@ -216,31 +208,28 @@ export function AssessmentReportTab({
                           </span>
                         </div>
                         <div>
-                          Task Program Kerja:{" "}
+                          Task Non WIG (Program Kerja):{" "}
                           <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                             {row.programJobs}
                           </span>
                         </div>
                       </div>
                     </td>
-                    <td className="w-[250px] px-4 py-4">
+                    <td className="w-[210px] px-4 py-4">
                       <div className="text-xs text-textSecondary">
-                        {row.combinedAchievement.toFixed(1)}%
+                        {row.wigAchievement.toFixed(1)}%
                       </div>
-                      <ScoreBar value={row.combinedAchievement} />
+                      <ScoreBar value={row.wigAchievement} />
                       <div className="mt-2 text-[11px] text-textSecondary">
-                        WIG {row.wigAchievement.toFixed(1)}% · Program Kerja{" "}
-                        {(row.programAllocatedPoints > 0
-                          ? Math.min(
-                              100,
-                              (row.programAchievedPoints /
-                                row.programAllocatedPoints) *
-                                100,
-                            )
-                          : 0
-                        ).toFixed(1)}
-                        %
+                          Capaian WIG
                       </div>
+                    </td>
+                    <td className="w-[210px] px-4 py-4">
+                      <div className="text-xs text-textSecondary">
+                        {(row.programAllocatedPoints > 0 ? Math.min(100, (row.programAchievedPoints / row.programAllocatedPoints) * 100) : 0).toFixed(1)}%
+                      </div>
+                      <ScoreBar value={row.programAllocatedPoints > 0 ? Math.min(100, (row.programAchievedPoints / row.programAllocatedPoints) * 100) : 0} tone="bg-emerald-500" />
+                      <div className="mt-2 text-[11px] text-textSecondary">Capaian Non WIG</div>
                     </td>
                     <td className="w-[220px] px-4 py-4">
                       <div className="text-xs text-textSecondary">

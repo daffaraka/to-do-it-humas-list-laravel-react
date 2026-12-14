@@ -323,7 +323,7 @@ export function ProgramKerjaBoard({
           </div>
           <div>
             <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-textPrimary">
-              Program Kerja
+              Non WIG (Program Kerja)
             </h2>
             <p className="text-xs text-textSecondary mt-0.5">
               Leadmeassure pekerjaan yang tidak terkait dengan indikator WIG
@@ -489,7 +489,7 @@ export function ProgramKerjaBoard({
             className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-medium transition-all shadow-sm shadow-indigo-500/20 flex items-center gap-1.5 w-full sm:w-auto justify-center"
           >
             <Plus size={14} />
-            Buat Program Kerja
+            Buat Non WIG (Program Kerja)
           </button>
         </div>
       </div>

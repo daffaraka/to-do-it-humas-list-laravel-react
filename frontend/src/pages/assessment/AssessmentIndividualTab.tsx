@@ -44,8 +44,8 @@ export function AssessmentIndividualTab({
   onSearchChange: (value: string) => void;
   departmentFilter: string;
   onDepartmentFilterChange: (value: string) => void;
-  sortBy: "points" | "achievement" | "jobs";
-  onSortByChange: (value: "points" | "achievement" | "jobs") => void;
+  sortBy: "finalScore" | "points" | "achievement" | "jobs";
+  onSortByChange: (value: "finalScore" | "points" | "achievement" | "jobs") => void;
   isLoading: boolean;
   error: string | null;
   canEdit: boolean;
@@ -96,6 +96,7 @@ export function AssessmentIndividualTab({
                 }
                 className="w-full appearance-none rounded-xl border border-borderBase bg-bgPrimary py-2.5 pl-3 pr-9 text-sm text-textPrimary outline-none focus:border-indigo-500 sm:w-52"
               >
+                <option value="finalScore">Nilai akhir tertinggi</option>
                 <option value="points">Bobot diraih tertinggi</option>
                 <option value="achievement">Ketercapaian tertinggi</option>
                 <option value="jobs">Jumlah pekerjaan terbanyak</option>
@@ -185,7 +186,7 @@ export function AssessmentIndividualTab({
                         {formatPoints(row.achievedPoints)}
                       </span>
                       <span>
-                        | KPI Diraih {row.combinedAchievement.toFixed(1)}%
+                        | Nilai Akhir {row.finalScore.toFixed(1)}
                       </span>
                     </div>
                   </div>
@@ -247,7 +248,7 @@ export function AssessmentIndividualTab({
                   <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
                     <div className="mb-2 flex items-center justify-between text-xs">
                       <span className="font-semibold text-textSecondary">
-                        Progres Bobot Program Kerja
+                        Progres Bobot Non WIG (Program Kerja)
                       </span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         {(row.programAllocatedPoints > 0
@@ -276,31 +277,6 @@ export function AssessmentIndividualTab({
                       </span>
                       <span>
                         {formatPoints(row.programAllocatedPoints)} poin
-                        dialokasikan
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4">
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-textSecondary">
-                        Gabungan WIG + Program Kerja
-                      </span>
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                        {row.combinedAchievement.toFixed(1)}%
-                      </span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-borderBase/60">
-                      <div
-                        className={`h-full rounded-full bg-gradient-to-r ${color} transition-all`}
-                        style={{ width: `${row.combinedAchievement}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 flex justify-between text-[11px] text-textSecondary">
-                      <span>
-                        {formatPoints(row.combinedAchievedPoints)} poin tercapai
-                      </span>
-                      <span>
-                        {formatPoints(row.combinedAllocatedPoints)} poin
                         dialokasikan
                       </span>
                     </div>

@@ -47,7 +47,7 @@ function buildPrintableTaskSectionsHtml(sections: ReportTaskSectionConfig[]) {
             const group = map.get(key) || {
               wigTitle:
                 task.category === "Program Kerja"
-                  ? `Program Kerja · ${task.boardTitle}`
+                  ? `Non WIG (Program Kerja) · ${task.boardTitle}`
                   : task.wigTitle,
               boardTitle: task.boardTitle,
               tasks: [] as DepartmentTaskDetail[],
@@ -231,7 +231,7 @@ function ReportSummaryTable({
   performanceDescription: string;
 }) {
   const totalWeight =
-    weights.kpi + weights.punctuality + weights.accuracy + weights.avicenna;
+    weights.wig + weights.program + weights.punctuality + weights.accuracy + weights.avicenna;
 
   return (
     <section className="mt-5 rounded-xl border border-borderBase">
@@ -257,23 +257,21 @@ function ReportSummaryTable({
           <tbody className="divide-y divide-borderBase">
             <tr>
               <td className="px-4 py-2 font-medium">
-                Total KPI
-                <div className="mt-1 text-[11px] font-normal text-textSecondary">
-                  WIG - {row.wigAchievement.toFixed(1)} / 100%
-                  <br />
-                  Program Kerja -{" "}
-                  {getAchievement(
-                    row.programAchievedPoints,
-                    row.programAllocatedPoints,
-                  ).toFixed(1)}{" "}
-                  / 100%
-                </div>
+                WIG
               </td>
-              <td className="px-4 py-2">{weights.kpi}%</td>
+              <td className="px-4 py-2">{weights.wig}%</td>
               <td className="px-4 py-2">
-                {((Math.min(100, row.combinedAchievement) * weights.kpi) / 100).toFixed(1)}%
+                {((Math.min(100, row.wigAchievement) * weights.wig) / 100).toFixed(1)}%
               </td>
-              <td className="px-4 py-2">{row.combinedAchievement.toFixed(1)}</td>
+              <td className="px-4 py-2"><div className="flex items-center gap-2"><AccuracyStars value={Math.round(row.wigAchievement / 20)} disabled /><span>{row.wigAchievement.toFixed(1)}</span></div></td>
+            </tr>
+            <tr>
+              <td className="px-4 py-2 font-medium">Non WIG (Program Kerja)</td>
+              <td className="px-4 py-2">{weights.program}%</td>
+              <td className="px-4 py-2">
+                {((Math.min(100, getAchievement(row.programAchievedPoints, row.programAllocatedPoints)) * weights.program) / 100).toFixed(1)}%
+              </td>
+              <td className="px-4 py-2"><div className="flex items-center gap-2"><AccuracyStars value={Math.round(getAchievement(row.programAchievedPoints, row.programAllocatedPoints) / 20)} disabled /><span>{getAchievement(row.programAchievedPoints, row.programAllocatedPoints).toFixed(1)}</span></div></td>
             </tr>
             <tr>
               <td className="px-4 py-2 font-medium">Ketepatan Waktu</td>
@@ -281,14 +279,11 @@ function ReportSummaryTable({
               <td className="px-4 py-2">
                 {((Math.min(100, punctualityScore) * weights.punctuality) / 100).toFixed(1)}%
               </td>
-              <td className="px-4 py-2">{punctualityScore.toFixed(1)}</td>
+              <td className="px-4 py-2"><div className="flex items-center gap-2"><AccuracyStars value={Math.round(punctualityScore / 20)} disabled /><span>{punctualityScore.toFixed(1)}</span></div></td>
             </tr>
             <tr>
               <td className="px-4 py-2 font-medium">
                 Ketelitian
-                <div className="mt-1 text-[11px] font-normal text-textSecondary">
-                  Rata-rata {completedBoardCount} board selesai
-                </div>
               </td>
               <td className="px-4 py-2">{weights.accuracy}%</td>
               <td className="px-4 py-2">
@@ -302,12 +297,12 @@ function ReportSummaryTable({
               </td>
             </tr>
             <tr>
-              <td className="px-4 py-2 font-medium">Budaya Avicenna Way</td>
+              <td className="px-4 py-2 font-medium">Avicenna Way</td>
               <td className="px-4 py-2">{weights.avicenna}%</td>
               <td className="px-4 py-2">
                 {((Math.min(100, avicennaScore) * weights.avicenna) / 100).toFixed(1)}%
               </td>
-              <td className="px-4 py-2">{avicennaScore.toFixed(1)}</td>
+              <td className="px-4 py-2"><div className="flex items-center gap-2"><AccuracyStars value={Math.round(avicennaScore / 20)} disabled /><span>{avicennaScore.toFixed(1)}</span></div></td>
             </tr>
           </tbody>
           <tfoot className="bg-bgGlass">
@@ -470,8 +465,8 @@ export function IndividualReportPreviewModal({
       },
       {
         key: "program-completed",
-        title: "Program Kerja - Pekerjaan Selesai",
-        shortLabel: "Program Kerja Selesai",
+        title: "Non WIG (Program Kerja) - Pekerjaan Selesai",
+        shortLabel: "Non WIG (Program Kerja) Selesai",
         items: programCompletedTasks,
         isUnfinished: false,
       },
@@ -484,8 +479,8 @@ export function IndividualReportPreviewModal({
       },
       {
         key: "program-unfinished",
-        title: "Program Kerja - Pekerjaan Belum Selesai",
-        shortLabel: "Program Kerja Belum Selesai",
+        title: "Non WIG (Program Kerja) - Pekerjaan Belum Selesai",
+        shortLabel: "Non WIG (Program Kerja) Belum Selesai",
         items: programUnfinishedTasks,
         isUnfinished: true,
       },
@@ -550,12 +545,11 @@ export function IndividualReportPreviewModal({
         ? row.accuracy
         : 0;
   const finalScore =
-    "finalScore" in row
-      ? row.combinedAchievement * (activeWeights.kpi / 100) +
-        punctualityScore * (activeWeights.punctuality / 100) +
-        accuracyScore * (activeWeights.accuracy / 100) +
-        avicennaScore * (activeWeights.avicenna / 100)
-      : row.combinedAchievement;
+    row.wigAchievement * (activeWeights.wig / 100) +
+    getAchievement(row.programAchievedPoints, row.programAllocatedPoints) * (activeWeights.program / 100) +
+    punctualityScore * (activeWeights.punctuality / 100) +
+    accuracyScore * (activeWeights.accuracy / 100) +
+    avicennaScore * (activeWeights.avicenna / 100);
   const performanceDescription = getPerformanceDescription(finalScore);
 
   return (

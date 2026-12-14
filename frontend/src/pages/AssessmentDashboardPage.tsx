@@ -20,8 +20,8 @@ export default function AssessmentDashboardPage() {
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("all");
-  const [sortBy, setSortBy] = useState<"points" | "achievement" | "jobs">(
-    "points",
+  const [sortBy, setSortBy] = useState<"finalScore" | "points" | "achievement" | "jobs">(
+    "finalScore",
   );
   const [activeTab, setActiveTab] = useState<AssessmentTabKey>(
     searchParams.get("view") === "individual" ? "individual" : "department",
@@ -62,6 +62,7 @@ export default function AssessmentDashboardPage() {
     });
 
     return [...filtered].sort((a, b) => {
+      if (sortBy === "finalScore") return b.finalScore - a.finalScore;
       if (sortBy === "achievement") return b.achievement - a.achievement;
       if (sortBy === "jobs") return b.totalJobs - a.totalJobs;
       return b.achievedPoints - a.achievedPoints;
@@ -105,7 +106,7 @@ export default function AssessmentDashboardPage() {
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-indigo-100">
                 Pantau kontribusi dan ketercapaian KPI pegawai serta departemen
-                berdasarkan status pekerjaan dan bobot program kerja.
+                berdasarkan status pekerjaan dan bobot Non WIG (Program Kerja).
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">

@@ -62,7 +62,7 @@ export function DashboardFilter({
               activeTab === "program_kerja" ? "text-indigo-500" : "opacity-70"
             }
           />
-          Program Kerja
+          Non WIG (Program Kerja)
         </button>
       </div>
 
@@ -149,7 +149,7 @@ export function DashboardFilter({
             />
             <input
               type="text"
-              placeholder={activeTab === "program_kerja" ? "Cari Program Kerja, board..." : "Cari project, board..."}
+              placeholder={activeTab === "program_kerja" ? "Cari Non WIG (Program Kerja), board..." : "Cari project, board..."}
               value={searchKpi}
               onChange={(e) => setSearchKpi(e.target.value)}
               className="w-full bg-white dark:bg-bgSecondary border border-gray-200 dark:border-borderBase rounded-xl py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder-textSecondary/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-400 transition-all shadow-sm"

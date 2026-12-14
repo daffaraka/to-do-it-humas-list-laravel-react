@@ -493,7 +493,7 @@ export function ReportTaskPillsTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-borderBase pb-3">
         <div>
           <h3 className="text-base font-bold text-textPrimary">
-            Rincian Pekerjaan (WIG &amp; Program Kerja)
+            Rincian Pekerjaan (WIG &amp; Non WIG (Program Kerja))
           </h3>
           <p className="mt-0.5 text-xs text-textSecondary">
             Klik salah satu pill kategori untuk menampilkan tabel pekerjaan.

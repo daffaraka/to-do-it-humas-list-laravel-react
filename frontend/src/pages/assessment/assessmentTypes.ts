@@ -58,6 +58,7 @@ export type AssessmentRow = AssessmentUser & {
   wigAchievement: number;
   wigBreakdown: WigBreakdown[];
   combinedAchievement: number;
+  finalScore: number;
   wigJobs: number;
   programJobs: number;
   punctuality: number;
@@ -90,6 +91,7 @@ export type DepartmentAssessmentRow = {
   wigAchievement: number;
   wigBreakdown: WigBreakdown[];
   combinedAchievement: number;
+  finalScore: number;
   punctuality: number;
   accuracy: number;
   avicennaDiscipline: number;
@@ -105,7 +107,8 @@ export type AssessmentReportRow = AssessmentRow & {
 };
 
 export type AssessmentWeights = {
-  kpi: number;
+  wig: number;
+  program: number;
   punctuality: number;
   accuracy: number;
   avicenna: number;
@@ -186,7 +189,8 @@ export type AssessmentReportDetailsResponse = {
 };
 
 export const DEFAULT_ASSESSMENT_WEIGHTS: AssessmentWeights = {
-  kpi: 50,
+  wig: 35,
+  program: 15,
   punctuality: 30,
   accuracy: 0,
   avicenna: 20,

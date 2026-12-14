@@ -33,7 +33,7 @@ class AssessmentService
     }
 
     /**
-     * @return array{kpi: int, punctuality: int, accuracy: int, avicenna: int}
+     * @return array{wig: int, program: int, punctuality: int, accuracy: int, avicenna: int}
      */
     public function getWeights(): array
     {
@@ -44,8 +44,19 @@ class AssessmentService
 
         $merged = is_array($stored) ? array_merge($defaults, $stored) : $defaults;
 
+        $wig = (int) ($merged['wig'] ?? 35);
+        $program = (int) ($merged['program'] ?? 15);
+        // Backward compatibility for settings saved with the old KPI total
+        // plus a 70/30 internal split.
+        if (is_array($stored) && array_key_exists('kpi', $stored) && ($wig + $program) === 100) {
+            $oldKpi = (int) ($stored['kpi'] ?? 50);
+            $wig = (int) round($oldKpi * ($wig / 100));
+            $program = $oldKpi - $wig;
+        }
+
         return [
-            'kpi' => (int) ($merged['kpi'] ?? 50),
+            'wig' => $wig,
+            'program' => $program,
             'punctuality' => (int) ($merged['punctuality'] ?? 30),
             'accuracy' => (int) ($merged['accuracy'] ?? 0),
             'avicenna' => (int) ($merged['avicenna'] ?? 20),
@@ -53,13 +64,14 @@ class AssessmentService
     }
 
     /**
-     * @param  array{kpi: int, punctuality: int, accuracy: int, avicenna: int}  $weights
-     * @return array{kpi: int, punctuality: int, accuracy: int, avicenna: int}
+     * @param  array{wig: int, program: int, punctuality: int, accuracy: int, avicenna: int}  $weights
+     * @return array{wig: int, program: int, punctuality: int, accuracy: int, avicenna: int}
      */
     public function updateWeights(User $user, array $weights): array
     {
         $normalized = [
-            'kpi' => max(0, min(100, (int) $weights['kpi'])),
+            'wig' => max(0, min(100, (int) $weights['wig'])),
+            'program' => max(0, min(100, (int) $weights['program'])),
             'punctuality' => max(0, min(100, (int) $weights['punctuality'])),
             'accuracy' => max(0, min(100, (int) $weights['accuracy'])),
             'avicenna' => max(0, min(100, (int) $weights['avicenna'])),
@@ -104,6 +116,24 @@ class AssessmentService
         $departmentMetrics = $this->aggregateDepartmentMetrics($individualMetrics['rows']);
         $departmentRows = $this->computeDepartmentRows($snapshot, $departmentMetrics);
         $notes = $this->getNotes('department');
+        $weights = $this->getWeights();
+        $avicennaReport = $this->avicennaWayController->buildReportData($user, null, true);
+        $avicennaLookup = $this->indexAvicennaMembers($avicennaReport);
+        $categories = $avicennaReport['categories'] ?? [];
+        $finalScoresByDepartment = [];
+        foreach ($individualMetrics['rows'] as $individualRow) {
+            $member = $this->findAvicennaMember($avicennaLookup, $individualRow['id'], $individualRow['name']);
+            $avicenna = $this->computeAvicennaScores($categories, $member);
+            $departmentName = $individualRow['department']['name'] ?? 'Tanpa departemen';
+            $finalScoresByDepartment[$departmentName][] = $this->computeFinalScore(
+                $individualRow['wig_achievement'],
+                $this->getAchievement($individualRow['program_achieved_points'], $individualRow['program_allocated_points']),
+                $individualRow['punctuality'],
+                $individualRow['accuracy'],
+                $avicenna['avicenna_score'],
+                $weights,
+            );
+        }
 
         usort($departmentRows, static fn (array $a, array $b): int =>
             strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''))
@@ -116,6 +146,8 @@ class AssessmentService
                 $canonicalDisciplineByComposition[$metric['signature']] = $metric['discipline'];
             }
             $row['avicenna_discipline'] = $canonicalDisciplineByComposition[$metric['signature']];
+            $scores = $finalScoresByDepartment[$row['name']] ?? [];
+            $row['final_score'] = $scores === [] ? 0.0 : array_sum($scores) / count($scores);
         }
         unset($row);
 
@@ -136,13 +168,22 @@ class AssessmentService
         $avicennaLookup = $this->indexAvicennaMembers($avicennaReport);
         $notes = $this->getNotes('individual');
         $categories = $avicennaReport['categories'] ?? [];
+        $weights = $this->getWeights();
 
-        $individuals = array_map(function (array $row) use ($avicennaLookup, $categories, $notes): array {
+        $individuals = array_map(function (array $row) use ($avicennaLookup, $categories, $notes, $weights): array {
             $member = $this->findAvicennaMember($avicennaLookup, $row['id'], $row['name']);
             $avicenna = $this->computeAvicennaScores($categories, $member);
             $row['note'] = $notes[$row['id']] ?? '';
             $row['avicenna_summary'] = $this->buildInlineAvicennaSummary($categories, $member);
             $row['avicenna_discipline'] = $avicenna['avicenna_discipline'];
+            $row['final_score'] = $this->computeFinalScore(
+                $row['wig_achievement'],
+                $this->getAchievement($row['program_achieved_points'], $row['program_allocated_points']),
+                $row['punctuality'],
+                $row['accuracy'],
+                $avicenna['avicenna_score'],
+                $weights,
+            );
 
             return $row;
         }, $individualData['rows']);
@@ -176,8 +217,10 @@ class AssessmentService
         $rows = array_map(function (array $row) use ($avicennaLookup, $categories, $weights): array {
             $member = $this->findAvicennaMember($avicennaLookup, $row['id'], $row['name']);
             $avicenna = $this->computeAvicennaScores($categories, $member);
+            $programAchievement = $this->getAchievement($row['program_achieved_points'], $row['program_allocated_points']);
             $finalScore = $this->computeFinalScore(
-                $row['combined_achievement'],
+                $row['wig_achievement'],
+                $programAchievement,
                 $row['punctuality'],
                 $row['accuracy'],
                 $avicenna['avicenna_score'],
@@ -935,13 +978,15 @@ class AssessmentService
     }
 
     private function computeFinalScore(
-        float $combinedAchievement,
+        float $wigAchievement,
+        float $programAchievement,
         float $punctuality,
         float $accuracy,
         float $avicennaScore,
         array $weights,
     ): float {
-        return ($combinedAchievement * ($weights['kpi'] / 100))
+        return ($wigAchievement * ($weights['wig'] / 100))
+            + ($programAchievement * ($weights['program'] / 100))
             + ($punctuality * ($weights['punctuality'] / 100))
             + ($accuracy * ($weights['accuracy'] / 100))
             + ($avicennaScore * ($weights['avicenna'] / 100));
@@ -1092,8 +1137,10 @@ class AssessmentService
         $programScore = $this->getAchievement($programAchieved, $programAllocated);
 
         if ($wigAllocated > 0 && $programAllocated > 0) {
-            $wigSplit = (float) config('penilaian_assesment.kpi_split.wig', 0.7);
-            $programSplit = (float) config('penilaian_assesment.kpi_split.program', 0.3);
+            $kpiWeights = $this->getWeights();
+            $splitTotal = max(1, $kpiWeights['wig'] + $kpiWeights['program']);
+            $wigSplit = $kpiWeights['wig'] / $splitTotal;
+            $programSplit = $kpiWeights['program'] / $splitTotal;
             return ($wigScore * $wigSplit) + ($programScore * $programSplit);
         }
 

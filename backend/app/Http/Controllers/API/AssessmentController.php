@@ -97,7 +97,8 @@ class AssessmentController extends Controller
         $this->authorizeAdmin($request);
 
         $validated = $request->validate([
-            'kpi' => ['required', 'integer', 'min:0', 'max:100'],
+            'wig' => ['required', 'integer', 'min:0', 'max:100'],
+            'program' => ['required', 'integer', 'min:0', 'max:100'],
             'punctuality' => ['required', 'integer', 'min:0', 'max:100'],
             'accuracy' => ['required', 'integer', 'min:0', 'max:100'],
             'avicenna' => ['required', 'integer', 'min:0', 'max:100'],

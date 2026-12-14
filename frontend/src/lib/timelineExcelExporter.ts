@@ -288,7 +288,7 @@ function resolveProgram(task: TimelineTask): string {
   if (!boardTitle) return "-";
   const isWig = Boolean(task.isWig ?? task.is_wig);
   const projectType =
-    task.projectType ?? task.project_type ?? (isWig ? "WIG" : "Program Kerja");
+    task.projectType ?? task.project_type ?? (isWig ? "WIG" : "Non WIG (Program Kerja)");
   return `${projectType}: ${boardTitle}`;
 }
 

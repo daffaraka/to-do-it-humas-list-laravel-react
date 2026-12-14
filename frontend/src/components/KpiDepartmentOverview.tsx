@@ -107,13 +107,13 @@ export function KpiDepartmentOverview({
               </div>
               <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Klasifikasi Dashboard Pekerjaan</h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100 sm:text-base">
-                Pilih departemen untuk membuka WIG dan Program Kerja. Pegawai yang membantu pekerjaan lintas departemen tetap dihitung sebagai kolaborator.
+                Pilih departemen untuk membuka WIG dan Non WIG (Program Kerja). Pegawai yang membantu pekerjaan lintas departemen tetap dihitung sebagai kolaborator.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 ["WIG", overall.wig],
-                ["Program Kerja", overall.programs],
+                ["Non WIG (Program Kerja)", overall.programs],
                 ["Pekerjaan", overall.tasks],
                 ["Selesai", overall.done],
               ].map(([label, value]) => (
@@ -155,7 +155,7 @@ export function KpiDepartmentOverview({
                       <div className="mt-1 text-2xl font-bold text-textPrimary">{summary.wigCount}</div>
                     </div>
                     <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-500"><BriefcaseBusiness size={14} /> Program Kerja</div>
+                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-500"><BriefcaseBusiness size={14} /> Non WIG (Program Kerja)</div>
                       <div className="mt-1 text-2xl font-bold text-textPrimary">{summary.programCount}</div>
                     </div>
                   </div>
@@ -180,7 +180,7 @@ export function KpiDepartmentOverview({
         )}
 
         <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4 text-sm leading-6 text-textSecondary">
-          <span className="font-semibold text-textPrimary">Catatan fleksibilitas:</span> klasifikasi utama mengikuti departemen WIG atau Program Kerja. Namun, pegawai tetap ditampilkan sebagai pegawai terkait ketika menjadi pemilik board atau PIC task di departemen lain.
+                      <span className="font-semibold text-textPrimary">Catatan fleksibilitas:</span> klasifikasi utama mengikuti departemen WIG atau Non WIG (Program Kerja). Namun, pegawai tetap ditampilkan sebagai pegawai terkait ketika menjadi pemilik board atau PIC task di departemen lain.
         </div>
       </div>
     </div>

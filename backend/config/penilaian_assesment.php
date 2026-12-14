@@ -2,7 +2,8 @@
 
 return [
     'default_weights' => [
-        'kpi' => 50,
+        'wig' => 35,
+        'program' => 15,
         'punctuality' => 30,
         'accuracy' => 0,
         'avicenna' => 20,

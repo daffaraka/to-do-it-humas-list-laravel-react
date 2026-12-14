@@ -101,7 +101,7 @@ export function AssessmentDepartmentTab({
                         {formatPoints(row.combinedAchievedPoints)}
                       </span>
                       <span>
-                        | KPI Diraih {row.combinedAchievement.toFixed(1)}%
+                        | Nilai Akhir {row.finalScore.toFixed(1)}
                       </span>
                     </div>
                   </div>
@@ -161,7 +161,7 @@ export function AssessmentDepartmentTab({
                   <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
                     <div className="mb-2 flex items-center justify-between text-xs">
                       <span className="font-semibold text-textSecondary">
-                        Progres Bobot Program Kerja
+                        Progres Bobot Non WIG (Program Kerja)
                       </span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         {(row.programAllocatedPoints > 0
@@ -190,31 +190,6 @@ export function AssessmentDepartmentTab({
                       </span>
                       <span>
                         {formatPoints(row.programAllocatedPoints)} poin
-                        dialokasikan
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] p-4">
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-textSecondary">
-                        Gabungan WIG + Program Kerja
-                      </span>
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                        {row.combinedAchievement.toFixed(1)}%
-                      </span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-borderBase/60">
-                      <div
-                        className={`h-full rounded-full bg-gradient-to-r ${color} transition-all`}
-                        style={{ width: `${row.combinedAchievement}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 flex justify-between text-[11px] text-textSecondary">
-                      <span>
-                        {formatPoints(row.combinedAchievedPoints)} poin tercapai
-                      </span>
-                      <span>
-                        {formatPoints(row.combinedAllocatedPoints)} poin
                         dialokasikan
                       </span>
                     </div>

@@ -284,7 +284,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
       if (error.response?.data?.message) {
         alert(error.response.data.message);
       } else {
-        alert("Gagal menyimpan Program Kerja.");
+        alert("Gagal menyimpan Non WIG (Program Kerja).");
       }
       return;
     } finally {

@@ -82,7 +82,7 @@ export function BoardModal({
       <div className="bg-bgPrimary rounded-3xl w-full max-w-4xl shadow-2xl border border-black/[0.05] dark:border-white/[0.05] animate-in fade-in zoom-in-95 duration-200 overflow-hidden m-4 max-h-[90vh] flex flex-col">
         <div className="flex justify-between items-center p-6 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <h2 className="text-xl font-bold text-textPrimary">
-            {editingBoardId ? "Edit Program Kerja" : "Buat Program Kerja Baru"}
+            {editingBoardId ? "Edit Non WIG (Program Kerja)" : "Buat Non WIG (Program Kerja) Baru"}
           </h2>
           <button
             onClick={onClose}
@@ -210,7 +210,7 @@ export function BoardModal({
             <div className="space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-textSecondary mb-2">
-                  Judul Program Kerja <span className="text-red-400">*</span>
+                  Judul Non WIG (Program Kerja) <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -390,7 +390,7 @@ export function BoardModal({
                   <span>Menyimpan...</span>
                 </>
               ) : (
-                editingBoardId ? "Simpan Perubahan" : "Buat Program Kerja"
+                editingBoardId ? "Simpan Perubahan" : "Buat Non WIG (Program Kerja)"
               )}
             </button>
           </div>
