@@ -28,10 +28,10 @@ class KpiController extends Controller
             60,
             function () use ($user, $compact, $deptScope, $mode): array {
                 $query = $mode === 'assessment'
-                    ? Kpi::with(['department:id,name'])->select(['id', 'title', 'department_id'])
+                        ? Kpi::with(['department:id,name'])->select(['id', 'title', 'department_id', 'baseline_value', 'target_value', 'measurement_unit'])
                     : ($compact
-                        ? Kpi::with(['department:id,name'])->select(['id', 'title', 'description', 'department_id', 'user_id', 'target_date', 'bobot_kpi', 'created_at', 'updated_at'])
-                        : Kpi::with(['boards.tasks.collaborators.department', 'boards.user:id,name', 'department:id,name']));
+                        ? Kpi::with(['department:id,name'])->select(['id', 'title', 'description', 'baseline_value', 'target_value', 'measurement_unit', 'department_id', 'user_id', 'target_date', 'bobot_kpi', 'created_at', 'updated_at'])
+                        : Kpi::with(['boards.tasks.collaborators.department', 'boards.tasks.pic.department', 'boards.user:id,name', 'department:id,name']));
 
                 $query = $deptScope
                     ? DepartmentVisibility::applyDepartmentAssessment($query, $user)
@@ -53,11 +53,17 @@ class KpiController extends Controller
             'target_date' => ['required', 'date'],
             'department_id' => ['nullable', 'exists:departments,id'],
             'bobot_kpi' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'baseline_value' => ['nullable', 'numeric'],
+            'target_value' => ['nullable', 'numeric'],
+            'measurement_unit' => ['nullable', 'string', 'max:100'],
         ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $kpi = Kpi::create([
             'title' => trim($validated['title']),
             'description' => isset($validated['description']) ? trim((string) $validated['description']) : null,
+            'baseline_value' => $validated['baseline_value'] ?? null,
+            'target_value' => $validated['target_value'] ?? null,
+            'measurement_unit' => $validated['measurement_unit'] ?? null,
             'target_date' => Carbon::parse($validated['target_date'])->format('Y-m-d'),
             'department_id' => !empty($validated['department_id']) ? $validated['department_id'] : $user->department_id,
             'user_id' => $user->id,
@@ -83,6 +89,9 @@ class KpiController extends Controller
             'target_date' => ['sometimes', 'required', 'date'],
             'department_id' => ['nullable', 'exists:departments,id'],
             'bobot_kpi' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'baseline_value' => ['sometimes', 'nullable', 'numeric'],
+            'target_value' => ['sometimes', 'nullable', 'numeric'],
+            'measurement_unit' => ['sometimes', 'nullable', 'string', 'max:100'],
         ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $data = [];
@@ -100,6 +109,9 @@ class KpiController extends Controller
         }
         if (array_key_exists('bobot_kpi', $validated)) {
             $data['bobot_kpi'] = $validated['bobot_kpi'] ?? 0;
+        }
+        foreach (['baseline_value', 'target_value', 'measurement_unit'] as $field) {
+            if (array_key_exists($field, $validated)) $data[$field] = $validated[$field];
         }
 
         $model->update($data);

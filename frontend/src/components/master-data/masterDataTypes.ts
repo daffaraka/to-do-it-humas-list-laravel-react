@@ -88,6 +88,9 @@ export interface MasterKpiItem {
   department?: MasterDepartmentRef | null;
   userId?: string;
   targetDate?: string | null;
+  baselineValue?: number | string | null;
+  targetValue?: number | string | null;
+  measurementUnit?: string | null;
   bobotKpi?: number | string | null;
   createdAt?: string;
   updatedAt?: string;

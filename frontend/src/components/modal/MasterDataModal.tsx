@@ -82,6 +82,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [targetDate, setTargetDate] = useState<Date | null>(null);
+  const [baselineValue, setBaselineValue] = useState<number | string>("");
+  const [targetValue, setTargetValue] = useState<number | string>("");
+  const [measurementUnit, setMeasurementUnit] = useState("%");
   const [bobotKpi, setBobotKpi] = useState<number>(100);
   const [weight, setWeight] = useState(0);
   const [color, setColor] = useState("bg-gray-500 text-white");
@@ -117,6 +120,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       if (userDepartmentId) {
         setDepartmentId(userDepartmentId);
       }
+      setBaselineValue("");
+      setTargetValue("");
+      setMeasurementUnit("%");
     }
   }, [type, departments, initialData, user]);
 
@@ -138,6 +144,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
       setTitle(initialData.title || "");
       setDescription(initialData.description || "");
       setDepartmentId(initialData.departmentId || initialData.department?.id || "");
+      setBaselineValue(initialData.baselineValue ?? initialData.baseline_value ?? "");
+      setTargetValue(initialData.targetValue ?? initialData.target_value ?? "");
+      setMeasurementUnit(initialData.measurementUnit ?? initialData.measurement_unit ?? "%");
       setBobotKpi(Number(initialData.bobotKpi ?? initialData.bobot_kpi ?? 100));
       if (initialData.targetDate) {
         const parsedDate = new Date(initialData.targetDate);
@@ -221,6 +230,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
           await api.put(`/kpis/${initialData.id}`, {
             title: title.trim(),
             description: description.trim(),
+            baselineValue,
+            targetValue,
+            measurementUnit,
             targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null,
             departmentId,
             bobotKpi: Number(bobotKpi) || 0,
@@ -250,6 +262,9 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
         await api.post("/kpis", {
           title: title.trim(),
           description: description.trim(),
+          baselineValue,
+          targetValue,
+          measurementUnit,
           targetDate: targetDate ? format(targetDate, "yyyy-MM-dd") : null,
           departmentId,
           bobotKpi: Number(bobotKpi) || 0,
@@ -404,6 +419,7 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
           )}
 
           {type === "kpis" && (
+            <>
             <MasterKpiFields
               title={title}
               description={description}
@@ -433,6 +449,21 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
                 clearFieldError("bobotKpi");
               }}
             />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="space-y-1.5 text-sm font-medium text-textSecondary">
+                Nilai Awal WIG
+                <input type="number" step="any" value={baselineValue} onChange={(e) => setBaselineValue(e.target.value)} className="w-full rounded-xl border border-gray-200 bg-white p-3 text-sm text-textPrimary" />
+              </label>
+              <label className="space-y-1.5 text-sm font-medium text-textSecondary">
+                Target Akhir WIG
+                <input type="number" step="any" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} className="w-full rounded-xl border border-gray-200 bg-white p-3 text-sm text-textPrimary" />
+              </label>
+            </div>
+            <label className="block space-y-1.5 text-sm font-medium text-textSecondary">
+              Satuan Ukuran
+              <input type="text" value={measurementUnit} onChange={(e) => setMeasurementUnit(e.target.value)} placeholder="Contoh: %" className="w-full rounded-xl border border-gray-200 bg-white p-3 text-sm text-textPrimary" />
+            </label>
+            </>
           )}
 
           <div className="flex shrink-0 items-center justify-end gap-3 border-t border-borderBase pt-4">

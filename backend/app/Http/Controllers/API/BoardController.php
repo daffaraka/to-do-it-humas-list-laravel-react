@@ -29,6 +29,10 @@ class BoardController extends Controller
                     'id',
                     'title',
                     'kpi_id',
+                    'is_lead_measure',
+                    'lead_target',
+                    'lead_unit',
+                    'lead_period',
                     'department_id',
                     'start_date',
                     'bobot_board',
@@ -97,6 +101,10 @@ class BoardController extends Controller
             'output_akhir' => ['nullable', 'string', 'max:100000'],
             'prioritas' => ['nullable', 'in:low,medium,high'],
             'bobot_board' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'is_lead_measure' => ['nullable', 'boolean'],
+            'lead_target' => ['nullable', 'numeric', 'min:0'],
+            'lead_unit' => ['nullable', 'string', 'max:100'],
+            'lead_period' => ['nullable', 'in:weekly,monthly,period'],
         ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $startDate = !empty($validated['start_date']) ? Carbon::parse($validated['start_date'])->format('Y-m-d') : null;
@@ -128,6 +136,10 @@ class BoardController extends Controller
             'title' => trim($validated['title']),
             'description' => isset($validated['description']) ? trim((string) $validated['description']) : null,
             'kpi_id' => $kpiId,
+            'is_lead_measure' => (bool) $kpiId,
+            'lead_target' => $validated['lead_target'] ?? null,
+            'lead_unit' => $validated['lead_unit'] ?? null,
+            'lead_period' => $validated['lead_period'] ?? null,
             'user_id' => $user->id,
             'department_id' => $departmentId,
             'start_date' => $startDate,
@@ -185,6 +197,10 @@ class BoardController extends Controller
             'output_akhir' => ['nullable', 'string', 'max:100000'],
             'prioritas' => ['nullable', 'in:low,medium,high'],
             'bobot_board' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'is_lead_measure' => ['nullable', 'boolean'],
+            'lead_target' => ['nullable', 'numeric', 'min:0'],
+            'lead_unit' => ['nullable', 'string', 'max:100'],
+            'lead_period' => ['nullable', 'in:weekly,monthly,period'],
         ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $bobotInput = array_key_exists('bobot_board', $validated)
@@ -242,6 +258,10 @@ class BoardController extends Controller
         }
         if (array_key_exists('bobot_board', $validated)) {
             $data['bobot_board'] = $bobotInput;
+        }
+        $data['is_lead_measure'] = (bool) $kpiId;
+        foreach (['lead_target', 'lead_unit', 'lead_period'] as $field) {
+            if (array_key_exists($field, $validated)) $data[$field] = $validated[$field];
         }
 
         $model->update($data);

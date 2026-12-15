@@ -1,6 +1,7 @@
 import React from "react";
 import { Edit, Trash2, Calendar, Target, Info } from "lucide-react";
 import { getDaysRemaining } from "../lib/utils";
+import { formatWeight } from "../lib/utils";
 
 interface KpiBoardCardProps {
   board: any;
@@ -87,7 +88,7 @@ export function KpiBoardCard({
 
             {board.bobotBoard !== undefined && board.bobotBoard !== null && (
               <span className="inline-flex items-center px-2 py-1 rounded-md text-xs tracking-wider bg-emerald-700/80 text-white dark:bg-green-500 shadow-sm border border-green-700 dark:border-green-600">
-                Bobot: {board.bobotBoard}
+                Bobot: {formatWeight(board.bobotBoard)} poin
               </span>
             )}
 

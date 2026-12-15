@@ -39,7 +39,7 @@ interface KpiDashboardProps {
   onDepartmentChange?: (departmentId: string) => void;
 }
 
-import { getDaysRemaining } from "../lib/utils";
+import { formatWeight, getDaysRemaining } from "../lib/utils";
 
 export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   viewType = "me",
@@ -80,11 +80,17 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
     title: string;
     description: string;
     targetDate: string;
+    baselineValue?: number | string | null;
+    targetValue?: number | string | null;
+    measurementUnit?: string | null;
     bobot_kpi?: number | string;
   }>({
     title: "",
     description: "",
     targetDate: "",
+    baselineValue: "",
+    targetValue: "",
+    measurementUnit: "%",
     bobot_kpi: 100,
   });
 
@@ -118,6 +124,8 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   const [filterDepartment, setFilterDepartment] = useState<string>(initialDepartmentId);
   const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
   const [searchKpi, setSearchKpi] = useState("");
+  const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(new Set());
+  const [departmentAssessmentRows, setDepartmentAssessmentRows] = useState<any[]>([]);
 
   const [filterIndepDepartment, setFilterIndepDepartment] =
     useState<string>("all");
@@ -169,6 +177,9 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
     cachedGet<any[]>("/users")
       .then((res) => setUsers(res.data))
       .catch(console.error);
+    cachedGet<any>("/assessment/departments")
+      .then((res) => setDepartmentAssessmentRows(res.data?.departments || []))
+      .catch(console.error);
     cachedGet<any[]>("/kategori-program-kerja")
       .then((res) => setKategoriPrograms(res.data))
       .catch(console.error);
@@ -185,6 +196,9 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
         targetDate: kpi.targetDate
           ? new Date(kpi.targetDate).toISOString().split("T")[0]
           : "",
+        baselineValue: kpi.baselineValue ?? "",
+        targetValue: kpi.targetValue ?? "",
+        measurementUnit: kpi.measurementUnit ?? "%",
         bobot_kpi: kpi.bobot_kpi ? Number(kpi.bobot_kpi) : 100,
       });
     } else {
@@ -193,6 +207,9 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
         title: "",
         description: "",
         targetDate: "",
+        baselineValue: "",
+        targetValue: "",
+        measurementUnit: "%",
         bobot_kpi: 100,
       });
     }
@@ -323,6 +340,40 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
     return Math.round((doneTasks / totalTasks) * 100);
   };
 
+  const calculateWeightedProgress = (boards: Board[]) => {
+    let allocatedPoints = 0;
+    let achievedPoints = 0;
+    const priorityWeights: Record<string, number> = { low: 1, medium: 3, high: 5 };
+
+    boards.forEach((board) => {
+      const tasks = board.tasks || [];
+      const totalPriorityWeight = tasks.reduce((sum, task: any) => {
+        const priorityWeight = priorityWeights[String(task.priority || "low").toLowerCase()] || 1;
+        return sum + priorityWeight * Math.max(1, Number(task.recurrenceCount || 1));
+      }, 0);
+      const boardWeight = Number(board.bobotBoard ?? 0);
+
+      tasks.forEach((task: any) => {
+        const priorityWeight = priorityWeights[String(task.priority || "low").toLowerCase()] || 1;
+        const occurrenceCount = Math.max(1, Number(task.recurrenceCount || 1));
+        const taskPoints = totalPriorityWeight > 0 && boardWeight > 0
+          ? ((priorityWeight * occurrenceCount) / totalPriorityWeight) * boardWeight
+          : priorityWeight * occurrenceCount;
+        const statuses = task.recurrenceStatuses && typeof task.recurrenceStatuses === "object"
+          ? Object.values(task.recurrenceStatuses)
+          : [];
+        const explicitDone = statuses.filter((entry: any) => (typeof entry === "object" ? entry.status : entry) === "done").length;
+        const missingOccurrences = Math.max(0, occurrenceCount - statuses.length);
+        const doneOccurrences = explicitDone + (task.columnId === "done" ? missingOccurrences : 0);
+
+        allocatedPoints += taskPoints;
+        achievedPoints += taskPoints * Math.min(1, doneOccurrences / occurrenceCount);
+      });
+    });
+
+    return allocatedPoints > 0 ? Math.min(1, achievedPoints / allocatedPoints) : 0;
+  };
+
   // const displayKpis =
   //   viewType === "me" ? kpis.filter((k) => k.userId === user?.id) : kpis;
   const displayKpis = kpis;
@@ -365,30 +416,89 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                 return false;
               })
               .map((kpi) => {
-                const progress = calculateProgress(kpi.boards || []);
+                const wigBoards = (kpi.boards || []).filter((board) => {
+                  const boardDepartmentId = board.departmentId || board.department?.id;
+                  if (!kpi.departmentId || boardDepartmentId === kpi.departmentId) return true;
+                  return (board.tasks || []).some((task: any) => {
+                    const picDepartmentId = task.pic?.departmentId || task.pic?.department?.id;
+                    const hasRelatedCollaborator = (task.collaborators || []).some((collaborator: any) => (
+                      collaborator.departmentId === kpi.departmentId || collaborator.department?.id === kpi.departmentId
+                    ));
+                    return picDepartmentId === kpi.departmentId || hasRelatedCollaborator;
+                  });
+                });
+                const progress = calculateProgress(wigBoards);
                 const canViewDetails = isAdmin || kpi.userId === user?.id;
 
                 const bobotWig = Number(kpi.bobot_kpi ?? 100);
-                const usedBobot = (kpi.boards || []).reduce(
+                const usedBobot = wigBoards.reduce(
                   (acc, board) => acc + Number(board.bobotBoard ?? 0),
                   0,
                 );
                 const sisaBobot = bobotWig - usedBobot;
+                const leadMeasures = wigBoards.filter((board) => board.kpiId || board.kpi_id || board.isLeadMeasure);
+                const totalWigTasks = wigBoards.reduce(
+                  (total, board) => total + (board.tasks || []).length,
+                  0,
+                );
+                const completedWigTasks = wigBoards.reduce(
+                  (total, board) => total + (board.tasks || []).filter((task: any) => task.columnId === "done").length,
+                  0,
+                );
+                const wigProgress = totalWigTasks > 0
+                  ? Math.min(1, completedWigTasks / totalWigTasks)
+                  : 0;
+                const weightedWigProgress = calculateWeightedProgress(wigBoards);
+                const assessmentDepartment = departmentAssessmentRows.find((row) => row.id === kpi.departmentId);
+                const assessmentWig = assessmentDepartment?.wigBreakdown?.find((item: any) => item.id === kpi.id);
+                const canonicalWigProgress = assessmentWig
+                  ? Math.min(1, Math.max(0, Number(assessmentWig.progress || 0) / 100))
+                  : weightedWigProgress;
+                const achievedWigBobot = assessmentWig
+                  ? Number(assessmentWig.achievedPoints || 0)
+                  : wigBoards.reduce(
+                      (total, board) => total + (Number(board.bobotBoard ?? 0) * calculateWeightedProgress([board])),
+                      0,
+                    );
+                const completedLeadMeasures = leadMeasures.filter((board) => {
+                  const assessmentBoard = assessmentWig?.boards?.find((item: any) => item.id === board.id);
+                  const progress = assessmentBoard
+                    ? Number(assessmentBoard.progress || 0)
+                    : calculateWeightedProgress([board]) * 100;
+                  return progress >= 100;
+                }).length;
+                const baselineValue = Number(kpi.baselineValue);
+                const targetValue = Number(kpi.targetValue);
+                const hasWigMeasure = Number.isFinite(baselineValue) && Number.isFinite(targetValue);
+                const actualWigValue = hasWigMeasure
+                  ? baselineValue + ((targetValue - baselineValue) * wigProgress)
+                  : null;
+                const isKpiExpanded = collapsedKpis.has(kpi.id);
 
                 return (
                   <div
                     key={kpi.id}
-                    className="mb-6 sm:mb-10 bg-bgPrimary rounded-2xl p-4 sm:p-6 shadow-sm border border-black/[0.03] dark:border-white/[0.03] hover:shadow-md transition-shadow"
+                    className="relative mb-6 sm:mb-10 bg-bgPrimary rounded-2xl p-4 sm:p-6 shadow-sm border border-black/[0.03] dark:border-white/[0.03] hover:shadow-md transition-shadow"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                      <div className="flex flex-col gap-1">
+                      <div className="flex w-full flex-col gap-1">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
                             <Target size={20} />
                           </div>
-                          <h2 className="text-lg sm:text-xl md:text-xl font-bold text-textPrimary">
-                            Main Project - {kpi.title}
-                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => setCollapsedKpis((current) => {
+                              const next = new Set(current);
+                              if (next.has(kpi.id)) next.delete(kpi.id);
+                              else next.add(kpi.id);
+                              return next;
+                            })}
+                            className="flex items-center gap-2 pr-24 text-left text-lg sm:text-xl md:text-xl font-bold text-textPrimary"
+                            aria-expanded={isKpiExpanded}
+                          >
+                            WIG (Main Project) - {kpi.title}
+                          </button>
                         </div>
                         <div className="flex items-center gap-4 mt-2 text-sm text-textSecondary pl-12">
                           <span className="flex items-center gap-1.5">
@@ -436,7 +546,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                             )}
                             <span className="flex items-center gap-1.5 ml-2">
                               <div className="flex items-center bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-md text-xs font-semibold border border-indigo-200 dark:border-indigo-800">
-                                Bobot WIG: {bobotWig}
+                                Bobot WIG: {formatWeight(bobotWig)} poin
                               </div>
                               <div
                                 className={`flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border ${
@@ -445,14 +555,66 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                                     : "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                                 }`}
                               >
-                                Sisa Bobot: {sisaBobot}
+                                Sisa Bobot: {formatWeight(sisaBobot)} poin
+                              </div>
+                              <div className="flex items-center bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-md text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
+                                Bobot Tercapai: {formatWeight(achievedWigBobot)} poin
                               </div>
                             </span>
                           </span>
                         </div>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
+                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300">
+                            Nilai Awal WIG: {kpi.baselineValue == null ? "-" : formatWeight(kpi.baselineValue)} → Target WIG: {kpi.targetValue == null ? "-" : formatWeight(kpi.targetValue)}{kpi.measurementUnit || ""}
+                          </span>
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                            Total Lead Measure: {leadMeasures.length}
+                          </span>
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                            Lead Measure Selesai: {completedLeadMeasures}
+                          </span>
+                          {hasWigMeasure && (
+                            <span className="rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-[11px] font-semibold text-purple-700 dark:border-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
+                              Progres Nilai WIG: {formatWeight(actualWigValue)}/{formatWeight(targetValue)}{kpi.measurementUnit || ""}
+                            </span>
+                          )}
+                          <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                            Penyelesaian Task WIG: {completedWigTasks}/{totalWigTasks} ({Math.round(canonicalWigProgress * 100)}%)
+                          </span>
+                        </div>
+                        {isKpiExpanded && (kpi.baselineValue != null || kpi.targetValue != null || kpi.measurementUnit) && (
+                          <div className="mt-3 w-full rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-textSecondary dark:border-indigo-900/40 dark:bg-indigo-900/20">
+                            <div className="font-semibold text-indigo-700 dark:text-indigo-300">Ukuran WIG</div>
+                            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                              <span>Nilai awal: <strong>{kpi.baselineValue == null ? "-" : formatWeight(kpi.baselineValue)}</strong></span>
+                              <span>Target akhir: <strong>{kpi.targetValue == null ? "-" : formatWeight(kpi.targetValue)}</strong></span>
+                              <span>Satuan: <strong>{kpi.measurementUnit || "-"}</strong></span>
+                            </div>
+                            {hasWigMeasure && (
+                              <div className="mt-3">
+                                <div className="mt-3 flex items-center justify-between gap-3 text-[11px]">
+                                  <span className="font-semibold text-textPrimary">Estimasi nilai WIG</span>
+                                  <strong className="text-purple-700 dark:text-purple-300">{formatWeight(actualWigValue)}/{formatWeight(targetValue)}{kpi.measurementUnit || ""}</strong>
+                                </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-purple-100 dark:bg-purple-950/50">
+                                  <div className="h-full rounded-full bg-purple-500 transition-all" style={{ width: `${Math.max(0, Math.min(100, targetValue > 0 ? ((actualWigValue || 0) / targetValue) * 100 : 0))}%` }} />
+                                </div>
+                                <div className="mt-1 text-[11px] text-textSecondary">Dihitung dari nilai awal menuju target akhir berdasarkan progres task</div>
+                                <div className="mt-3 flex items-center justify-between gap-3 text-[11px]">
+                                  <span className="font-semibold text-textPrimary">Progres penyelesaian task WIG</span>
+                                  <strong className="text-indigo-700 dark:text-indigo-300">{Math.round(canonicalWigProgress * 100)}/100%</strong>
+                                </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-indigo-100 dark:bg-indigo-950/50">
+                                  <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${Math.round(canonicalWigProgress * 100)}%` }} />
+                                </div>
+                                <div className="mt-1 text-[11px] text-textSecondary">Progress berdasarkan bobot board, prioritas, dan pengulangan task</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       {canViewDetails && (
-                        <div className="flex gap-2">
+                        <div className="absolute right-4 top-4 flex gap-2 sm:right-6 sm:top-6">
                           <button
                             onClick={() => handleOpenModal(kpi)}
                             className="p-2 text-textSecondary hover:text-indigo-500 hover:bg-indigo-500/10 rounded-xl transition-all"
@@ -472,9 +634,67 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                               <Trash2 size={16} />
                             )}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setCollapsedKpis((current) => {
+                              const next = new Set(current);
+                              if (next.has(kpi.id)) next.delete(kpi.id);
+                              else next.add(kpi.id);
+                              return next;
+                            })}
+                            className="rounded-xl p-2 text-textSecondary transition-all hover:bg-indigo-500/10 hover:text-indigo-500"
+                            title={isKpiExpanded ? "Tutup WIG" : "Buka WIG"}
+                            aria-label={isKpiExpanded ? "Tutup WIG" : "Buka WIG"}
+                            aria-expanded={isKpiExpanded}
+                          >
+                            <ChevronDown size={18} className={`transition-transform ${isKpiExpanded ? "rotate-180" : ""}`} />
+                          </button>
                         </div>
                       )}
                     </div>
+
+                    {isKpiExpanded && (
+                      <>
+                    {leadMeasures.length > 0 && (
+                      <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 dark:border-emerald-900/40 dark:bg-emerald-900/10">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h3 className="font-bold text-textPrimary">Scoreboard Lead Measure</h3>
+                            <p className="text-xs text-textSecondary">Aktivitas penggerak WIG dari board yang ditandai sebagai Lead Measure.</p>
+                          </div>
+                          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{leadMeasures.length} aktivitas</span>
+                        </div>
+                        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {leadMeasures.map((board) => {
+                            const actual = (board.tasks || []).filter((task: any) => task.columnId === "done").length;
+                            const target = (board.tasks || []).length;
+                            const taskAchievement = target > 0 ? Math.round((actual / target) * 100) : 0;
+                            const assessmentBoard = assessmentWig?.boards?.find((item: any) => item.id === board.id);
+                            const weightedAchievement = assessmentBoard
+                              ? Math.round(Number(assessmentBoard.progress || 0))
+                              : Math.round(calculateWeightedProgress([board]) * 100);
+                            const bobot = Number(board.bobotBoard ?? 0);
+                            const progressBobot = (bobot * weightedAchievement) / 100;
+                            return (
+                              <div key={board.id} className="rounded-xl border border-emerald-100 bg-white/80 p-3 dark:border-emerald-900/40 dark:bg-bgPrimary/60">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <div className="truncate text-sm font-semibold text-textPrimary">{board.title}</div>
+                                    <div className="mt-1 text-xs text-textSecondary">Target otomatis: {target} task</div>
+                                    <div className="mt-1 text-xs text-textSecondary">Bobot: <strong className="text-textPrimary">{formatWeight(bobot)} poin</strong> · Progres bobot: <strong className="text-emerald-700 dark:text-emerald-300">{formatWeight(progressBobot)}/{formatWeight(bobot)} poin ({weightedAchievement}%)</strong></div>
+                                  </div>
+                                  <div className="whitespace-nowrap text-sm font-bold text-emerald-600">{actual}/{target}</div>
+                                </div>
+                                <div className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100 dark:bg-emerald-950/50">
+                                  <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${weightedAchievement}%` }} />
+                                </div>
+                                <div className="mt-1 text-right text-[11px] text-textSecondary">Task selesai: {taskAchievement}% · Pencapaian bobot: {weightedAchievement}%</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Boards List */}
                     <div>
@@ -515,8 +735,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                           </span>
                         </div>
 
-                        {kpi.boards &&
-                          kpi.boards.map((board) => {
+                        {wigBoards.map((board) => {
                             const tasks = board.tasks || [];
                             const todoTasks = tasks.filter(
                               (t: any) => t.columnId === "new",
@@ -584,6 +803,8 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                           })}
                       </div>
                     </div>
+                      </>
+                    )}
                   </div>
                 );
               })}

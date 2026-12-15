@@ -13,9 +13,20 @@ interface KpiState {
   error: string | null;
 
   fetchKpis: () => Promise<void>;
-  createKpi: (data: { title: string; description?: string; targetDate: string; departmentId?: string }) => Promise<void>;
-  updateKpi: (id: string, data: { title: string; description?: string; targetDate: string }) => Promise<void>;
+  createKpi: (data: KpiFormData) => Promise<void>;
+  updateKpi: (id: string, data: KpiFormData) => Promise<void>;
   deleteKpi: (id: string) => Promise<void>;
+}
+
+export interface KpiFormData {
+  title: string;
+  description?: string;
+  targetDate: string;
+  departmentId?: string;
+  baselineValue?: number | string | null;
+  targetValue?: number | string | null;
+  measurementUnit?: string | null;
+  bobot_kpi?: number | string | null;
 }
 
 export const useKpiStore = create<KpiState>((set) => ({

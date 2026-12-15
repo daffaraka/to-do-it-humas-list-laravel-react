@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { ColumnDef, RowData } from "@tanstack/react-table";
+import { formatWeight } from "../../lib/utils";
 import {
   DepartmentBadgeList,
   LabelPreviewBadge,
@@ -222,6 +223,17 @@ function buildKpiColumns(): MasterColDef<MasterKpiItem>[] {
         </span>
       ),
     },
+    {
+      id: "wigMeasurement",
+      header: "Ukuran WIG",
+      accessorFn: (row) => `${row.baselineValue ?? "-"} → ${row.targetValue ?? "-"} ${row.measurementUnit || ""}`,
+      cell: ({ row }) => (
+        <div className="whitespace-nowrap text-xs text-textSecondary">
+          <div>Awal: <span className="font-semibold text-textPrimary">{row.original.baselineValue ?? "-"}</span></div>
+          <div>Target: <span className="font-semibold text-textPrimary">{row.original.targetValue ?? "-"}</span> {row.original.measurementUnit || ""}</div>
+        </div>
+      ),
+    },
   ];
 }
 
@@ -309,7 +321,7 @@ function buildBoardColumns(): MasterColDef<MasterBoardItem>[] {
       cell: ({ row }) => (
         <span className="whitespace-nowrap text-xs text-textPrimary">
           <strong>{row.original.score ?? 0}</strong> /{" "}
-          {row.original.bobotBoard ?? 0}%
+          {formatWeight(row.original.bobotBoard)} poin
         </span>
       ),
     },

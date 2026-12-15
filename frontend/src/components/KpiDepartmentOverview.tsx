@@ -164,10 +164,6 @@ export function KpiDepartmentOverview({
                     <div className="rounded-xl bg-bgPrimary/70 p-2.5"><div className="text-textSecondary">Selesai</div><div className="mt-1 font-bold text-emerald-500">{summary.doneCount}</div></div>
                     <div className="rounded-xl bg-bgPrimary/70 p-2.5"><div className="text-textSecondary">Pegawai</div><div className="mt-1 font-bold text-textPrimary">{summary.relatedEmployees}</div></div>
                   </div>
-                  <div className="mt-5">
-                    <div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-textSecondary">Progress pekerjaan</span><span className="font-bold text-textPrimary">{summary.progress}%</span></div>
-                    <div className="h-2 overflow-hidden rounded-full bg-borderBase/60"><div className={`h-full rounded-full bg-gradient-to-r ${gradient}`} style={{ width: `${summary.progress}%` }} /></div>
-                  </div>
                   {summary.crossDepartmentEmployees > 0 && (
                     <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-400">
                       <Users size={14} /> {summary.crossDepartmentEmployees} pegawai lintas departemen ikut berkontribusi

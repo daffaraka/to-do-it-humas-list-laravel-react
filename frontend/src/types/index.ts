@@ -42,6 +42,10 @@ export interface Board {
   kpiId?: string | null;
   kpi_id?: string | null;
   kpi?: Kpi;
+  isLeadMeasure?: boolean;
+  leadTarget?: number | string | null;
+  leadUnit?: string | null;
+  leadPeriod?: string | null;
   startDate?: string | null;
   targetDate?: string | null;
   kondisiAktual?: string | null;
@@ -129,6 +133,9 @@ export interface Kpi {
   id: string;
   title: string;
   description: string | null;
+  baselineValue?: number | string | null;
+  targetValue?: number | string | null;
+  measurementUnit?: string | null;
   departmentId: string;
   department?: Department;
   userId: string;

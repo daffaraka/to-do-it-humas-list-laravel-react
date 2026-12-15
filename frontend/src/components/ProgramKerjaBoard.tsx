@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { formatWeight } from "../lib/utils";
 import {
   LayoutGrid,
   Filter,
@@ -206,7 +207,7 @@ export function ProgramKerjaBoard({
 
               {board.bobotBoard !== undefined && board.bobotBoard !== null && (
                 <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold tracking-wider bg-green-600 text-white dark:bg-green-500 shadow-sm border border-green-700 dark:border-green-600">
-                  Bobot: {board.bobotBoard}
+                  Bobot: {formatWeight(board.bobotBoard)} poin
                 </span>
               )}
 
@@ -230,7 +231,7 @@ export function ProgramKerjaBoard({
                       
                       <div className="font-bold border-t border-gray-700 dark:border-gray-300 pt-2 mt-1">Formula Ketercapaian:</div>
                       <div className="text-[10px] text-gray-300 dark:text-gray-600 font-mono mt-1 text-center bg-black/20 dark:bg-black/5 p-1.5 rounded">
-                        ({completedScore} / {maxScore}) * {board.bobotBoard || 0}
+                        ({completedScore} / {maxScore}) * {formatWeight(board.bobotBoard)}
                       </div>
                       <div className="absolute -top-1.5 left-4 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
                     </div>

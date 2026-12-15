@@ -11,6 +11,9 @@ interface KpiModalProps {
     title: string;
     description: string;
     targetDate: string;
+    baselineValue?: number | string | null;
+    targetValue?: number | string | null;
+    measurementUnit?: string | null;
     bobot_kpi?: number | string | null;
   };
   setFormData: (data: any) => void;
@@ -45,6 +48,47 @@ export function KpiModal({
         </div>
 
         <form onSubmit={onSubmit} className="p-7 space-y-5">
+          <div>
+            <label className="block text-sm font-semibold text-textSecondary mb-2">
+              Nilai Awal WIG
+            </label>
+            <input
+              type="number"
+              step="any"
+              value={formData.baselineValue ?? ""}
+              onChange={(e) => setFormData({ ...formData, baselineValue: e.target.value })}
+              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
+              placeholder="Contoh: 75"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-textSecondary mb-2">
+              Target Akhir WIG
+            </label>
+            <input
+              type="number"
+              step="any"
+              value={formData.targetValue ?? ""}
+              onChange={(e) => setFormData({ ...formData, targetValue: e.target.value })}
+              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
+              placeholder="Contoh: 90"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-textSecondary mb-2">
+              Satuan Ukuran
+            </label>
+            <input
+              type="text"
+              value={formData.measurementUnit ?? ""}
+              onChange={(e) => setFormData({ ...formData, measurementUnit: e.target.value })}
+              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
+              placeholder="Contoh: % atau jumlah peserta"
+            />
+          </div>
+
           <div>
             <label className="block text-sm font-semibold text-textSecondary mb-2">
               Judul KPI <span className="text-red-400">*</span>

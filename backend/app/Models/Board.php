@@ -16,6 +16,10 @@ class Board extends Model
         'user_id',
         'department_id',
         'kpi_id',
+        'is_lead_measure',
+        'lead_target',
+        'lead_unit',
+        'lead_period',
         'kategori_program_id',
         'start_date',
         'target_date',
@@ -29,7 +33,14 @@ class Board extends Model
     protected $casts = [
         'start_date' => 'date',
         'target_date' => 'date',
+        'is_lead_measure' => 'boolean',
+        'lead_target' => 'decimal:2',
     ];
+
+    public function getIsLeadMeasureAttribute($value): bool
+    {
+        return !empty($this->kpi_id);
+    }
 
     public function getScoreAttribute()
     {

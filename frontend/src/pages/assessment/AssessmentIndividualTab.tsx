@@ -181,13 +181,7 @@ export function AssessmentIndividualTab({
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="flex items-baseline justify-end gap-2 text-lg font-bold text-indigo-600 dark:text-indigo-400">
-                      <span>Bobot Diraih</span>
-                      <span className="text-indigo-500">
-                        {formatPoints(row.achievedPoints)}
-                      </span>
-                      <span>
-                        | Nilai Akhir {row.finalScore.toFixed(1)}
-                      </span>
+                      <span>Nilai Akhir {row.finalScore.toFixed(1)}</span>
                     </div>
                   </div>
                 </div>
@@ -223,7 +217,7 @@ export function AssessmentIndividualTab({
                   <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/[0.04] p-4">
                     <div className="mb-2 flex items-center justify-between text-xs">
                       <span className="font-semibold text-textSecondary">
-                        Progres Bobot WIG
+                        Progres WIG
                       </span>
                       <span className="font-bold text-cyan-600 dark:text-cyan-400">
                         {row.wigAchievement.toFixed(1)}%
@@ -248,7 +242,7 @@ export function AssessmentIndividualTab({
                   <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
                     <div className="mb-2 flex items-center justify-between text-xs">
                       <span className="font-semibold text-textSecondary">
-                        Progres Bobot Non WIG (Program Kerja)
+                        Progres Non WIG (Program Kerja)
                       </span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         {(row.programAllocatedPoints > 0

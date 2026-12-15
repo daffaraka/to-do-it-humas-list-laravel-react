@@ -309,6 +309,7 @@ export function BoardModal({
 
               {/* Bobot Lead Measure */}
               {boardType === "kpi" && (
+                <>
                 <div>
                   <label className="block text-sm font-semibold text-textSecondary mb-2">
                     Bobot Lead Measure
@@ -323,6 +324,14 @@ export function BoardModal({
                     placeholder="Contoh: 25"
                   />
                 </div>
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900/40 dark:bg-indigo-900/20">
+                  <div className="flex items-center gap-3 text-sm font-semibold text-textSecondary">
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-xs text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">Lead Measure WIG</span>
+                    Otomatis dihitung karena board terikat WIG.
+                  </div>
+                  <p className="mt-1 text-xs text-textSecondary">Target otomatis mengikuti seluruh task di board. Aktual dihitung dari task yang sudah Done.</p>
+                </div>
+                </>
               )}
             </div>
 

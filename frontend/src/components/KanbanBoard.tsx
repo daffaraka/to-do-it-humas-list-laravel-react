@@ -18,6 +18,7 @@ import { COLUMNS, AVAILABLE_LABELS } from "../types";
 import type { Card, ColumnId } from "../types";
 import { useKanban } from "../store/kanbanStore";
 import { useAuthStore } from "../store/authStore";
+import { formatWeight } from "../lib/utils";
 import { useShallow } from "zustand/react/shallow";
 import { KanbanColumn } from "./KanbanColumn";
 import { CardDragOverlay } from "./KanbanCard";
@@ -726,10 +727,10 @@ export function KanbanBoard() {
                   activeBoard.bobotBoard !== null && (
                     <div>
                       <h4 className="text-[10px] font-extrabold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-1">
-                        Bobot
+                        Bobot (poin)
                       </h4>
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                        {activeBoard.bobotBoard}
+                        {formatWeight(activeBoard.bobotBoard)}
                       </span>
                     </div>
                   )}
@@ -804,7 +805,7 @@ export function KanbanBoard() {
                             </div>
                             <div className="text-[10px] text-gray-300 dark:text-gray-600 font-mono mt-1 text-center bg-black/20 dark:bg-black/5 p-1.5 rounded">
                               ({completedScore} / {maxScore}) *{" "}
-                              {activeBoard.bobotBoard || 0}
+                              {formatWeight(activeBoard.bobotBoard)}
                             </div>
                             <div className="absolute -top-1.5 right-4 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
                           </div>

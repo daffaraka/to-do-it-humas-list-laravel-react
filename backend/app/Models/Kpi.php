@@ -13,6 +13,9 @@ class Kpi extends Model
         'id',
         'title',
         'description',
+        'baseline_value',
+        'target_value',
+        'measurement_unit',
         'department_id',
         'user_id',
         'target_date',
@@ -21,6 +24,8 @@ class Kpi extends Model
 
     protected $casts = [
         'target_date' => 'date',
+        'baseline_value' => 'decimal:2',
+        'target_value' => 'decimal:2',
     ];
 
     public function department()

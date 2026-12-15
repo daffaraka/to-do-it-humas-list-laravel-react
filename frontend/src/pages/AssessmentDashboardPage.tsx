@@ -7,7 +7,6 @@ import { AssessmentReportTab } from "./assessment/AssessmentReportTab";
 import { ReportPreviewErrorBoundary } from "./assessment/AssessmentSharedUi";
 import { IndividualReportPreviewModal } from "./assessment/IndividualReportPreviewModal";
 import {
-  formatPoints,
   type AssessmentReportRow,
   type DepartmentAssessmentRow,
 } from "./assessment/assessmentTypes";
@@ -109,7 +108,7 @@ export default function AssessmentDashboardPage() {
                 berdasarkan status pekerjaan dan bobot Non WIG (Program Kerja).
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
                 <div className="text-xs text-indigo-100">Pegawai</div>
                 <div className="mt-1 text-2xl font-bold">{summary.employees}</div>
@@ -117,12 +116,6 @@ export default function AssessmentDashboardPage() {
               <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
                 <div className="text-xs text-indigo-100">Pekerjaan</div>
                 <div className="mt-1 text-2xl font-bold">{summary.jobs}</div>
-              </div>
-              <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-                <div className="text-xs text-indigo-100">Bobot Diraih</div>
-                <div className="mt-1 text-2xl font-bold">
-                  {formatPoints(summary.achievedPoints)}
-                </div>
               </div>
               <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
                 <div className="text-xs text-indigo-100">Departemen</div>

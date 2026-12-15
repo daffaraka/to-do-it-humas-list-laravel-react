@@ -14,3 +14,9 @@ export const getDaysRemaining = (dateString: string) => {
   }
 };
 
+export const formatWeight = (value: number | string | null | undefined) => {
+  const numericValue = Number(value ?? 0);
+  if (!Number.isFinite(numericValue)) return "0";
+  return String(Number(numericValue.toFixed(2)));
+};
+
