@@ -7,6 +7,7 @@ use App\Models\Department;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use App\Support\DepartmentVisibility;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 
 class DepartmentController extends Controller
@@ -26,7 +27,14 @@ class DepartmentController extends Controller
 
     public function store(Request $request)
     {
-        return response()->json(Department::create($request->all()), 201);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:departments,name'],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
+
+        $department = Department::create(['name' => trim($validated['name'])]);
+        ResponseCache::bump(ResponseCache::NS_MASTER, ResponseCache::NS_WORKSPACE);
+
+        return response()->json($department, 201);
     }
 
     public function show($id)
@@ -37,7 +45,13 @@ class DepartmentController extends Controller
     public function update(Request $request, $id)
     {
         $model = Department::findOrFail($id);
-        $model->update($request->all());
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:departments,name,' . $model->id],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
+
+        $model->update(['name' => trim($validated['name'])]);
+        ResponseCache::bump(ResponseCache::NS_MASTER, ResponseCache::NS_WORKSPACE);
+
         return response()->json($model);
     }
 

@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use App\Support\DepartmentVisibility;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 
 class KpiController extends Controller
@@ -45,18 +46,26 @@ class KpiController extends Controller
 
     public function store(Request $request)
     {
-
         $user = $request->user();
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:100000'],
+            'target_date' => ['required', 'date'],
+            'department_id' => ['nullable', 'exists:departments,id'],
+            'bobot_kpi' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
-        $date = $request->target_date ? Carbon::parse($request->target_date)->toFormattedDateString() : null;
         $kpi = Kpi::create([
-            'title' => $request->title,
-            'description' => $request->description,
-            'target_date' => $date,
-            'department_id' => $request->filled('department_id') ? $request->department_id : $user->department_id,
+            'title' => trim($validated['title']),
+            'description' => isset($validated['description']) ? trim((string) $validated['description']) : null,
+            'target_date' => Carbon::parse($validated['target_date'])->format('Y-m-d'),
+            'department_id' => !empty($validated['department_id']) ? $validated['department_id'] : $user->department_id,
             'user_id' => $user->id,
-            'bobot_kpi' => $request->has('bobot_kpi') ? $request->bobot_kpi : 100,
+            'bobot_kpi' => $validated['bobot_kpi'] ?? 100,
         ]);
+
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_MASTER);
+
         return response()->json($kpi, 201);
     }
 
@@ -68,20 +77,34 @@ class KpiController extends Controller
     public function update(Request $request, $id)
     {
         $model = Kpi::findOrFail($id);
+        $validated = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:100000'],
+            'target_date' => ['sometimes', 'required', 'date'],
+            'department_id' => ['nullable', 'exists:departments,id'],
+            'bobot_kpi' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $data = [];
-        if ($request->has('title')) $data['title'] = $request->title;
-        if ($request->has('description')) $data['description'] = $request->description;
-
-        if ($request->has('target_date')) $data['target_date'] = $request->target_date;
-        if ($request->has('targetDate')) $data['target_date'] = $request->targetDate;
-
-        if ($request->has('department_id')) $data['department_id'] = $request->department_id;
-        if ($request->has('departmentId')) $data['department_id'] = $request->departmentId;
-
-        if ($request->has('bobot_kpi')) $data['bobot_kpi'] = $request->bobot_kpi;
+        if (array_key_exists('title', $validated)) {
+            $data['title'] = trim($validated['title']);
+        }
+        if (array_key_exists('description', $validated)) {
+            $data['description'] = $validated['description'] !== null ? trim((string) $validated['description']) : null;
+        }
+        if (array_key_exists('target_date', $validated)) {
+            $data['target_date'] = Carbon::parse($validated['target_date'])->format('Y-m-d');
+        }
+        if (array_key_exists('department_id', $validated) && !empty($validated['department_id'])) {
+            $data['department_id'] = $validated['department_id'];
+        }
+        if (array_key_exists('bobot_kpi', $validated)) {
+            $data['bobot_kpi'] = $validated['bobot_kpi'] ?? 0;
+        }
 
         $model->update($data);
+        ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_MASTER);
+
         return response()->json($model);
     }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\KategoriProgramKerja;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 use Illuminate\Http\Request;
 
@@ -23,13 +24,14 @@ class KategoriProgramKerjaController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-        ]);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:kategori_program_kerjas,name'],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $kategori = KategoriProgramKerja::create([
-            'name' => $request->name,
+            'name' => trim($validated['name']),
         ]);
+        ResponseCache::bump(ResponseCache::NS_MASTER, ResponseCache::NS_WORKSPACE);
 
         return response()->json($kategori, 201);
     }
@@ -42,12 +44,13 @@ class KategoriProgramKerjaController extends Controller
     public function update(Request $request, $id)
     {
         $kategori = KategoriProgramKerja::findOrFail($id);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:kategori_program_kerjas,name,' . $kategori->id],
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
-        if ($request->has('name')) {
-            $kategori->name = $request->name;
-        }
-
+        $kategori->name = trim($validated['name']);
         $kategori->save();
+        ResponseCache::bump(ResponseCache::NS_MASTER, ResponseCache::NS_WORKSPACE);
 
         return response()->json($kategori);
     }

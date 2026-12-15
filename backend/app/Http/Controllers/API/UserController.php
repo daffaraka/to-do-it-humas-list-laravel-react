@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use App\Support\DepartmentVisibility;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 
 class UserController extends Controller
@@ -81,23 +82,23 @@ class UserController extends Controller
 
     public function store(Request $request) {
         $data = $request->validate([
-            'name' => 'required|string',
-            'email' => 'required|email|unique:users,email',
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'department_id' => 'required|exists:departments,id',
             'role_id' => 'required|exists:roles,id',
             'department_ids' => 'sometimes|array',
             'department_ids.*' => 'uuid|exists:departments,id',
-        ]);
-        
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
+
         $data['password'] = Hash::make($data['password']);
         $user = User::create($data);
         $user->viewDepartments()->sync(array_values(array_unique(array_merge(
-            $validated['department_ids'] ?? [],
-            [$validated['department_id']],
+            $data['department_ids'] ?? [],
+            [$data['department_id']],
         ))));
         ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_AVICENNA, ResponseCache::NS_MASTER);
-        
+
         return response()->json($user->load(['role', 'department', 'viewDepartments']), 201);
     }
 
@@ -107,21 +108,25 @@ class UserController extends Controller
 
     public function update(Request $request, $id) {
         $user = User::findOrFail($id);
-        
+
         $rules = [
-            'name' => 'sometimes|string',
-            'email' => 'sometimes|email|unique:users,email,'.$id,
-            'department_id' => 'sometimes|exists:departments,id',
-            'role_id' => 'sometimes|exists:roles,id',
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|required|email|max:255|unique:users,email,' . $id,
+            'department_id' => 'sometimes|required|exists:departments,id',
+            'role_id' => 'sometimes|required|exists:roles,id',
             'department_ids' => 'sometimes|array',
             'department_ids.*' => 'uuid|exists:departments,id',
         ];
-        
+
         if ($request->filled('password')) {
             $rules['password'] = 'string|min:6';
         }
-        
-        $data = $request->validate($rules);
+
+        $data = $request->validate(
+            $rules,
+            IndonesianValidationMessages::messages(),
+            IndonesianValidationMessages::attributes(),
+        );
         
         if (isset($data['password'])) {
             $data['password'] = Hash::make($data['password']);

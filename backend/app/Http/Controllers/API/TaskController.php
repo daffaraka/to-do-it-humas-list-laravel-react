@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use App\Support\DepartmentVisibility;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 
 class TaskController extends Controller
@@ -326,8 +327,8 @@ class TaskController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'title' => 'required',
-            'description' => 'required',
+            'title' => 'required|string|max:5000',
+            'description' => 'required|string|max:100000',
             'boardId' => 'required',
             'departmentId' => 'nullable',
             'picId' => 'nullable',
@@ -338,7 +339,7 @@ class TaskController extends Controller
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,doc,docx,xls,xlsx,ppt,pptx,pdf|max:10240',
             'collaborator_ids' => 'nullable|array',
             'collaborator_ids.*' => 'exists:users,id',
-        ]);
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $attachmentPath = null;
         if ($request->hasFile('attachment')) {
@@ -457,6 +458,11 @@ class TaskController extends Controller
     public function update(Request $request, $id)
     {
         $task = Task::findOrFail($id);
+
+        $request->validate([
+            'title' => 'sometimes|required|string|max:5000',
+            'description' => 'sometimes|required|string|max:100000',
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
 
         $data = $request->all();
         $updateData = [];

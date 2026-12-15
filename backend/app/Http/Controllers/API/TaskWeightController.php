@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 
 use App\Models\TaskWeight;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 use Illuminate\Http\Request;
 
@@ -44,13 +45,14 @@ class TaskWeightController extends Controller
     public function update(Request $request, $id)
     {
         $taskWeight = TaskWeight::findOrFail($id);
-        $request->validate([
-            'weight' => 'required|integer|min:1',
-        ]);
-        
+        $validated = $request->validate([
+            'weight' => 'required|integer|min:1|max:100',
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
+
         $taskWeight->update([
-            'weight' => $request->weight,
+            'weight' => $validated['weight'],
         ]);
+        ResponseCache::bump(ResponseCache::NS_MASTER, ResponseCache::NS_WORKSPACE);
 
         return response()->json($taskWeight);
     }

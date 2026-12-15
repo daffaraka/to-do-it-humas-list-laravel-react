@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Role;
+use App\Support\IndonesianValidationMessages;
 use App\Support\ResponseCache;
 
 class RoleController extends Controller
@@ -24,7 +25,7 @@ class RoleController extends Controller
             'name' => ['required', 'string', 'max:255', 'unique:roles,name'],
             'department_ids' => ['sometimes', 'array'],
             'department_ids.*' => ['uuid', 'exists:departments,id'],
-        ]);
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
         $role = Role::create(['name' => $validated['name']]);
         $role->viewDepartments()->sync($validated['department_ids'] ?? []);
         ResponseCache::bump(ResponseCache::NS_WORKSPACE, ResponseCache::NS_MASTER, ResponseCache::NS_AVICENNA);
@@ -41,7 +42,7 @@ class RoleController extends Controller
             'name' => ['required', 'string', 'max:255', 'unique:roles,name,' . $model->id],
             'department_ids' => ['sometimes', 'array'],
             'department_ids.*' => ['uuid', 'exists:departments,id'],
-        ]);
+        ], IndonesianValidationMessages::messages(), IndonesianValidationMessages::attributes());
         $model->update(['name' => $validated['name']]);
         if (array_key_exists('department_ids', $validated)) {
             $model->viewDepartments()->sync($validated['department_ids']);
