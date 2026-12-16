@@ -37,7 +37,14 @@ class KpiController extends Controller
                     ? DepartmentVisibility::applyDepartmentAssessment($query, $user)
                     : DepartmentVisibility::apply($query, $user);
 
-                return $query->get()->toArray();
+                $kpis = $query->get();
+                if ($mode !== 'assessment' && !$compact) {
+                    $kpis->each(function ($kpi) {
+                        $kpi->boards->each->append(['score', 'achievement']);
+                    });
+                }
+
+                return $kpis->toArray();
             }
         );
 
@@ -77,7 +84,9 @@ class KpiController extends Controller
 
     public function show($id)
     {
-        return response()->json(Kpi::with(['boards.tasks', 'boards.user'])->findOrFail($id));
+        $kpi = Kpi::with(['boards.tasks', 'boards.user'])->findOrFail($id);
+        $kpi->boards->each->append(['score', 'achievement']);
+        return response()->json($kpi);
     }
 
     public function update(Request $request, $id)

@@ -70,7 +70,7 @@ class BoardController extends Controller
 
             $boards = $query->get();
             if (!$isAssessment) {
-                $boards->each->append('score');
+                $boards->each->append(['score', 'achievement']);
             }
             return $boards->toArray();
         };
@@ -172,7 +172,7 @@ class BoardController extends Controller
             });
         }
         $board = $query->findOrFail($id);
-        $board->append('score');
+        $board->append(['score', 'achievement']);
         return response()->json($board);
     }
 

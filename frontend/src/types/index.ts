@@ -54,6 +54,7 @@ export interface Board {
   prioritas?: 'low' | 'medium' | 'high' | string | null;
   bobotBoard?: number | string | null;
   score?: number;
+  achievement?: number;
   createdAt: string;
   updatedAt: string;
   tasks?: Card[];

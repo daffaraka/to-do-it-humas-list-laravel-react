@@ -1,7 +1,8 @@
 import React from "react";
-import { Edit, Trash2, Calendar, Target, Info } from "lucide-react";
-import { getDaysRemaining } from "../lib/utils";
-import { formatWeight } from "../lib/utils";
+import { Edit, Trash2, Calendar, Target } from "lucide-react";
+import { getDaysRemaining, formatWeight } from "../lib/utils";
+import { computeBoardAchievement } from "../lib/boardAchievement";
+import { InfoPopover } from "./common/InfoPopover";
 
 interface KpiBoardCardProps {
   board: any;
@@ -33,15 +34,18 @@ export function KpiBoardCard({
 
   return (
     <div
-      onClick={() => navigate(`/board/${board.id}`)}
-      className={`rounded-xl p-4 sm:p-5 border shadow-sm hover:shadow-[0_4px_12px_-4px_rgba(6,81,237,0.15)] transition-all cursor-pointer group flex flex-col min-h-[140px] sm:min-h-[160px] transform hover:-translate-y-1 relative ${
+      onClick={(e) => {
+        e.stopPropagation();
+        navigate(`/board/${board.id}`);
+      }}
+      className={`rounded-xl p-4 sm:p-5 border shadow-sm hover:shadow-lg hover:shadow-black/10 dark:hover:shadow-black/50 cursor-pointer group flex flex-col min-h-[140px] sm:min-h-[160px] relative ${
         board.userId === user?.id
-          ? "bg-blue-200 dark:bg-blue-900/60 border-blue-400 dark:border-blue-600"
-          : "bg-bgSecondary border-border/30"
+          ? "bg-blue-200 dark:bg-blue-900/60 border-blue-400 dark:border-blue-600 hover:border-gray-800 dark:hover:border-gray-300"
+          : "bg-bgSecondary border-border/30 hover:border-gray-800 dark:hover:border-gray-400"
       }`}
     >
       {(isAdmin || board.userId === user?.id || kpiUserId === user?.id) && (
-        <div className="absolute top-2 right-2 flex gap-0.5 opacity-40 group-hover:opacity-100 transition-all z-10">
+        <div className="absolute top-2 right-2 flex gap-0.5 opacity-80 sm:opacity-40 group-hover:opacity-100 transition-all z-10">
           <button
             onClick={(e) => onEdit(board, e)}
             className="p-1 text-amber-500 hover:text-amber-600 hover:bg-amber-500/10 hover:ring-2 hover:ring-amber-500/50 rounded-md transition-all"
@@ -71,19 +75,12 @@ export function KpiBoardCard({
           (board.bobotBoard !== undefined && board.bobotBoard !== null)) && (
           <div className="flex flex-wrap items-center gap-2 mt-2 mb-1">
             {board.description && (
-              <div className="relative group/desc w-fit">
-                <button className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-900 hover:bg-black text-white dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 transition-colors cursor-help">
-                  <Info size={12} />
-                  <span className="text-[10px] font-semibold tracking-wide">
-                    Target Board
-                  </span>
-                </button>
-
-                <div className="absolute left-0 top-full mt-2 w-64 sm:w-72 p-3 bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/desc:opacity-100 group-hover/desc:visible transition-all duration-200 z-[60] pointer-events-none">
-                  {board.description}
-                  <div className="absolute -top-1.5 left-4 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
-                </div>
-              </div>
+              <InfoPopover
+                triggerLabel="Deskripsi"
+                triggerClassName="bg-gray-900 hover:bg-black text-white dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 text-[10px]"
+              >
+                {board.description}
+              </InfoPopover>
             )}
 
             {board.bobotBoard !== undefined && board.bobotBoard !== null && (
@@ -92,31 +89,43 @@ export function KpiBoardCard({
               </span>
             )}
 
-            {board.score !== undefined && board.score !== null && (() => {
-              const lowCount = tasks.filter((t: any) => t.priority === "low").length;
-              const medCount = tasks.filter((t: any) => t.priority === "medium").length;
-              const highCount = tasks.filter((t: any) => t.priority === "high").length;
-              const completedScore = tasks.reduce((sum: number, t: any) => sum + (t.columnId === 'done' ? (t.priority === 'high' ? 5 : t.priority === 'medium' ? 3 : t.priority === 'low' ? 1 : 0) : 0), 0);
-              const maxScore = tasks.reduce((sum: number, t: any) => sum + (t.priority === 'high' ? 5 : t.priority === 'medium' ? 3 : t.priority === 'low' ? 1 : 0), 0);
+            {(board.achievement !== undefined ||
+              board.score !== undefined ||
+              tasks.length > 0) && (() => {
+              const stats = computeBoardAchievement(tasks);
+              const achievement =
+                tasks.length > 0
+                  ? stats.achievement
+                  : Math.round(Number(board.achievement ?? 0));
               
               return (
-                <div className="relative group/score w-fit">
-                  <span className="inline-flex items-center px-2 py-1 rounded-md text-xs tracking-wider bg-blue-600 hover:bg-blue-700 transition-colors text-white shadow-sm border border-blue-700 cursor-help">
-                    Ketercapaian: {board.score}%
-                  </span>
-                  <div className="absolute left-0 top-full mt-2 w-56 p-3 bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/score:opacity-100 group-hover/score:visible transition-all duration-200 z-[60] pointer-events-none">
-                    <div className="font-bold border-b border-gray-700 dark:border-gray-300 pb-1 mb-2">Detail Pekerjaan</div>
-                    <div className="flex justify-between mb-1"><span>Low (Bobot 1):</span> <span className="font-semibold">{lowCount}</span></div>
-                    <div className="flex justify-between mb-1"><span>Medium (Bobot 3):</span> <span className="font-semibold">{medCount}</span></div>
-                    <div className="flex justify-between mb-2"><span>High (Bobot 5):</span> <span className="font-semibold">{highCount}</span></div>
-                    
-                    <div className="font-bold border-t border-gray-700 dark:border-gray-300 pt-2 mt-1">Formula Ketercapaian:</div>
-                    <div className="text-[10px] text-gray-300 dark:text-gray-600 font-mono mt-1 text-center bg-black/20 dark:bg-black/5 p-1.5 rounded">
-                      ({completedScore} / {maxScore}) * {board.bobotBoard || 0}
-                    </div>
-                    <div className="absolute -top-1.5 left-4 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
+                <InfoPopover
+                  triggerLabel={`Ketercapaian: ${achievement}%`}
+                  showIcon={false}
+                  triggerClassName="bg-blue-600 hover:bg-blue-700 text-white shadow-sm border border-blue-700 text-xs"
+                >
+                  <div className="font-bold border-b border-gray-700 dark:border-gray-300 pb-1 mb-2">
+                    Detail Pekerjaan
                   </div>
-                </div>
+                  <div className="flex justify-between mb-1">
+                    <span>Low (Bobot 1):</span>
+                    <span className="font-semibold">{stats.lowCount}</span>
+                  </div>
+                  <div className="flex justify-between mb-1">
+                    <span>Medium (Bobot 3):</span>
+                    <span className="font-semibold">{stats.medCount}</span>
+                  </div>
+                  <div className="flex justify-between mb-2">
+                    <span>High (Bobot 5):</span>
+                    <span className="font-semibold">{stats.highCount}</span>
+                  </div>
+                  <div className="font-bold border-t border-gray-700 dark:border-gray-300 pt-2 mt-1">
+                    Formula Ketercapaian:
+                  </div>
+                  <div className="text-[10px] text-gray-300 dark:text-gray-600 font-mono mt-1 text-center bg-black/20 dark:bg-black/5 p-1.5 rounded">
+                    ({stats.completedScore} / {stats.maxScore}) × 100%
+                  </div>
+                </InfoPopover>
               );
             })()}
           </div>

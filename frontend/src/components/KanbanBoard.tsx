@@ -39,6 +39,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { differenceInDays, startOfDay, format } from "date-fns";
 import { id as dateFnsIdLocale } from "date-fns/locale";
+import { computeBoardAchievement } from "../lib/boardAchievement";
 
 const getDaysRemaining = (dateString: string) => {
   const target = startOfDay(new Date(dateString));
@@ -734,45 +735,15 @@ export function KanbanBoard() {
                       </span>
                     </div>
                   )}
-                {activeBoard.score !== undefined &&
-                  activeBoard.score !== null &&
+                {(activeBoard.achievement !== undefined ||
+                  activeBoard.score !== undefined ||
+                  cards.length > 0) &&
                   (() => {
-                    const tasks = activeBoard.tasks || [];
-                    const lowCount = tasks.filter(
-                      (t: any) => t.priority === "low",
-                    ).length;
-                    const medCount = tasks.filter(
-                      (t: any) => t.priority === "medium",
-                    ).length;
-                    const highCount = tasks.filter(
-                      (t: any) => t.priority === "high",
-                    ).length;
-                    const completedScore = tasks.reduce(
-                      (sum: number, t: any) =>
-                        sum +
-                        (t.columnId === "done"
-                          ? t.priority === "high"
-                            ? 5
-                            : t.priority === "medium"
-                              ? 3
-                              : t.priority === "low"
-                                ? 1
-                                : 0
-                          : 0),
-                      0,
-                    );
-                    const maxScore = tasks.reduce(
-                      (sum: number, t: any) =>
-                        sum +
-                        (t.priority === "high"
-                          ? 5
-                          : t.priority === "medium"
-                            ? 3
-                            : t.priority === "low"
-                              ? 1
-                              : 0),
-                      0,
-                    );
+                    const stats = computeBoardAchievement(cards);
+                    const achievement =
+                      cards.length > 0
+                        ? stats.achievement
+                        : Math.round(Number(activeBoard.achievement ?? 0));
 
                     return (
                       <div>
@@ -781,7 +752,7 @@ export function KanbanBoard() {
                         </h4>
                         <div className="relative group/score w-fit">
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 hover:bg-blue-200 text-blue-700 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 cursor-help transition-colors">
-                            {activeBoard.score}%
+                            {achievement}%
                           </span>
                           <div className="absolute right-0 top-full mt-2 w-56 p-3 bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/score:opacity-100 group-hover/score:visible transition-all duration-200 z-[60] pointer-events-none">
                             <div className="font-bold border-b border-gray-700 dark:border-gray-300 pb-1 mb-2">
@@ -789,23 +760,22 @@ export function KanbanBoard() {
                             </div>
                             <div className="flex justify-between mb-1">
                               <span>Low (Bobot 1):</span>{" "}
-                              <span className="font-semibold">{lowCount}</span>
+                              <span className="font-semibold">{stats.lowCount}</span>
                             </div>
                             <div className="flex justify-between mb-1">
                               <span>Medium (Bobot 3):</span>{" "}
-                              <span className="font-semibold">{medCount}</span>
+                              <span className="font-semibold">{stats.medCount}</span>
                             </div>
                             <div className="flex justify-between mb-2">
                               <span>High (Bobot 5):</span>{" "}
-                              <span className="font-semibold">{highCount}</span>
+                              <span className="font-semibold">{stats.highCount}</span>
                             </div>
 
                             <div className="font-bold border-t border-gray-700 dark:border-gray-300 pt-2 mt-1">
                               Formula Ketercapaian:
                             </div>
                             <div className="text-[10px] text-gray-300 dark:text-gray-600 font-mono mt-1 text-center bg-black/20 dark:bg-black/5 p-1.5 rounded">
-                              ({completedScore} / {maxScore}) *{" "}
-                              {formatWeight(activeBoard.bobotBoard)}
+                              ({stats.completedScore} / {stats.maxScore}) × 100%
                             </div>
                             <div className="absolute -top-1.5 right-4 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
                           </div>

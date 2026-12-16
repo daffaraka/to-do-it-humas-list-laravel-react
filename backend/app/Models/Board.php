@@ -42,17 +42,25 @@ class Board extends Model
         return !empty($this->kpi_id);
     }
 
-    public function getScoreAttribute()
+    /**
+     * Calculate completed and maximum priority-weighted scores from loaded tasks.
+     *
+     * @return array{completed: int, max: int}
+     */
+    private function calculatePriorityScores(): array
     {
         // Only calculate score if tasks are already eager-loaded.
         // This prevents N+1 lazy-loading which caused 9.4 MB response on calendar.
-        if (!$this->relationLoaded('tasks')) return 0;
+        if (!$this->relationLoaded('tasks')) {
+            return ['completed' => 0, 'max' => 0];
+        }
         $tasks = $this->getRelation('tasks');
-        if (!$tasks || $tasks->isEmpty()) return 0;
+        if (!$tasks || $tasks->isEmpty()) {
+            return ['completed' => 0, 'max' => 0];
+        }
 
         $maxScore = 0;
         $completedScore = 0;
-
 
         foreach ($tasks as $task) {
             // Menggunakan langsung dari Task -> priority (hardcoded)
@@ -65,17 +73,31 @@ class Board extends Model
 
             $occurrenceCount = max(1, (int) ($task->recurrence_count ?? 1));
             $maxScore += $weight * $occurrenceCount;
-            
+
             $completedOccurrences = $task->recurrence
                 ? (int) ($task->done_recurrence_count ?? 0)
                 : ($task->column_id === 'done' ? 1 : 0);
             $completedScore += $weight * $completedOccurrences;
         }
 
-        if ($maxScore == 0) return 0;
+        return ['completed' => $completedScore, 'max' => $maxScore];
+    }
+
+    public function getScoreAttribute()
+    {
+        ['completed' => $completedScore, 'max' => $maxScore] = $this->calculatePriorityScores();
+        if ($maxScore === 0) return 0;
 
         $score = ($completedScore / $maxScore) * ($this->bobot_board ?? 0);
         return round($score, 2);
+    }
+
+    public function getAchievementAttribute(): int
+    {
+        ['completed' => $completedScore, 'max' => $maxScore] = $this->calculatePriorityScores();
+        if ($maxScore === 0) return 0;
+
+        return (int) round(($completedScore / $maxScore) * 100);
     }
 
     public function user()
