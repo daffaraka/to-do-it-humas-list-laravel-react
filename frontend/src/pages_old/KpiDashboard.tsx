@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useKpiStore } from "../store/kpiStore";
 import { useKanban } from "../store/kanbanStore";
 import type { Kpi, Board } from "../types";
@@ -11,28 +12,24 @@ import {
   Trash2,
   Calendar,
   Target,
-  LayoutGrid,
-  X,
   Briefcase,
-  Filter,
   ChevronDown,
-  Search,
-  Flag,
-  Info,
+  SearchX,
+  RotateCcw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import DatePicker from "react-datepicker";
-import { differenceInDays, startOfDay, format } from "date-fns";
-import { id as dateFnsIdLocale } from "date-fns/locale";
 
 import { useAuthStore } from "../store/authStore";
 import { cachedGet } from "../lib/api";
+import { parseApiError } from "../lib/apiError";
 import { useShallow } from "zustand/react/shallow";
 import { ProgramKerjaBoard } from "../components/ProgramKerjaBoard";
 import { KpiModal } from "../components/modal/KpiModal";
 import { BoardModal } from "../components/modal/BoardModal";
 import { KpiBoardCard } from "../components/KpiBoardCard";
 import { DashboardFilter } from "../components/DashboardFilter";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
+import { InfoPopover } from "../components/common/InfoPopover";
 interface KpiDashboardProps {
   viewType?: "all" | "me";
   initialDepartmentId?: string;
@@ -40,6 +37,29 @@ interface KpiDashboardProps {
 }
 
 import { formatWeight, getDaysRemaining } from "../lib/utils";
+
+const EXPANDED_KPIS_STORAGE_KEY = "kpi_expanded_ids";
+
+function loadExpandedKpiIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.sessionStorage.getItem(EXPANDED_KPIS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveExpandedKpiIds(ids: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(EXPANDED_KPIS_STORAGE_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // Ignore storage quota or restricted context errors
+  }
+}
 
 export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   viewType = "me",
@@ -115,6 +135,12 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   const [isDeletingKpiId, setIsDeletingKpiId] = useState<string | null>(null);
   const [isSubmittingBoard, setIsSubmittingBoard] = useState(false);
   const [isDeletingBoardId, setIsDeletingBoardId] = useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<{
+    type: "kpi" | "board";
+    id: string;
+    title: string;
+    impactNote?: string;
+  } | null>(null);
   const [kategoriProgramIdForBoard, setKategoriProgramIdForBoard] = useState<
     string | null
   >(null);
@@ -124,7 +150,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   const [filterDepartment, setFilterDepartment] = useState<string>(initialDepartmentId);
   const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
   const [searchKpi, setSearchKpi] = useState("");
-  const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(new Set());
+  const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(() => loadExpandedKpiIds());
   const [departmentAssessmentRows, setDepartmentAssessmentRows] = useState<any[]>([]);
 
   const [filterIndepDepartment, setFilterIndepDepartment] =
@@ -222,42 +248,97 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
     try {
       if (editingKpi) {
         await updateKpi(editingKpi.id, formData);
+        toast.success("Perubahan WIG/KPI berhasil disimpan.");
       } else {
         await createKpi(formData);
+        toast.success("WIG/KPI baru berhasil dibuat.");
       }
       setIsModalOpen(false);
       fetchKpis(); // refresh
+    } catch (error) {
+      toast.error(parseApiError(error, "Gagal menyimpan WIG/KPI.").message);
     } finally {
       setIsSubmittingKpi(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm("Apakah Anda yakin ingin menghapus KPI ini?")) {
-      setIsDeletingKpiId(id);
+  const toggleKpiExpand = (kpiId: string) => {
+    const normalizedId = String(kpiId);
+    setCollapsedKpis((current) => {
+      const next = new Set(current);
+      if (next.has(normalizedId)) next.delete(normalizedId);
+      else next.add(normalizedId);
+      saveExpandedKpiIds(next);
+      return next;
+    });
+  };
+
+  const ensureKpiExpanded = (kpiId: string) => {
+    const normalizedId = String(kpiId);
+    setCollapsedKpis((current) => {
+      if (current.has(normalizedId)) return current;
+      const next = new Set(current);
+      next.add(normalizedId);
+      saveExpandedKpiIds(next);
+      return next;
+    });
+  };
+
+  const handleRequestDeleteKpi = (kpi: Kpi) => {
+    const boardCount = (kpi.boards || []).length;
+    setConfirmTarget({
+      type: "kpi",
+      id: kpi.id,
+      title: kpi.title,
+      impactNote:
+        boardCount > 0
+          ? `WIG ini memiliki ${boardCount} board project terkait yang juga akan terpengaruh.`
+          : "Data WIG yang dihapus tidak dapat dikembalikan.",
+    });
+  };
+
+  const handleRequestDeleteBoard = (e: React.MouseEvent, board: any) => {
+    e.stopPropagation();
+    const taskCount = (board.tasks || []).length;
+    setConfirmTarget({
+      type: "board",
+      id: String(board.id),
+      title: board.title || "Board Project",
+      impactNote:
+        taskCount > 0
+          ? `Board ini berisi ${taskCount} pekerjaan (task) yang akan ikut terhapus.`
+          : "Board yang dihapus tidak dapat dikembalikan.",
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmTarget) return;
+    if (confirmTarget.type === "kpi") {
+      setIsDeletingKpiId(confirmTarget.id);
       try {
-        await deleteKpi(id);
-        fetchKpis(); // refresh
+        await deleteKpi(confirmTarget.id);
+        toast.success(`WIG "${confirmTarget.title}" berhasil dihapus.`);
+        setConfirmTarget(null);
+        fetchKpis();
+      } catch (error) {
+        toast.error(parseApiError(error, "Gagal menghapus WIG/KPI.").message);
       } finally {
         setIsDeletingKpiId(null);
       }
+      return;
     }
-  };
 
-  const handleDeleteBoard = async (
-    e: React.MouseEvent,
-    id: string | number,
-  ) => {
-    e.stopPropagation();
-    if (window.confirm("Apakah Anda yakin ingin menghapus Board ini?")) {
-      setIsDeletingBoardId(id.toString());
-      try {
-        await deleteBoard(id.toString());
-        fetchKpis();
-        fetchBoards();
-      } finally {
-        setIsDeletingBoardId(null);
-      }
+    setIsDeletingBoardId(confirmTarget.id);
+    try {
+      await deleteBoard(confirmTarget.id);
+      toast.success(`Board "${confirmTarget.title}" berhasil dihapus.`);
+      setConfirmTarget(null);
+      fetchKpis();
+      fetchBoards();
+    } catch (error) {
+      toast.error(parseApiError(error, "Gagal menghapus Board.").message);
+    } finally {
+      setIsDeletingBoardId(null);
     }
   };
 
@@ -281,6 +362,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
           prioritas: boardPrioritas || null,
           bobotBoard: boardBobot || null,
         });
+        toast.success("Board berhasil diperbarui.");
       } else {
         await createBoard(
           boardTitle,
@@ -296,13 +378,10 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
           boardPrioritas || undefined,
           boardBobot || undefined,
         );
+        toast.success("Board baru berhasil dibuat.");
       }
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        alert(error.response.data.message);
-      } else {
-        alert("Gagal menyimpan Non WIG (Program Kerja).");
-      }
+    } catch (error) {
+      toast.error(parseApiError(error, "Gagal menyimpan Non WIG (Program Kerja).").message);
       return;
     } finally {
       setIsSubmittingBoard(false);
@@ -378,10 +457,25 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   //   viewType === "me" ? kpis.filter((k) => k.userId === user?.id) : kpis;
   const displayKpis = kpis;
 
+  const filteredKpis = displayKpis
+    .filter(
+      (kpi) =>
+        filterDepartment === "all" || kpi.departmentId === filterDepartment,
+    )
+    .filter((kpi) => {
+      if (!searchKpi.trim()) return true;
+      const q = searchKpi.toLowerCase();
+      if (kpi.title.toLowerCase().includes(q)) return true;
+      if (kpi.description?.toLowerCase().includes(q)) return true;
+      if (kpi.department?.name?.toLowerCase().includes(q)) return true;
+      if (kpi.boards?.some((b) => b.title.toLowerCase().includes(q))) return true;
+      return false;
+    });
+
   if (isLoading && kpis.length === 0) return <KpiSkeleton />;
 
   return (
-    <div className="flex-1 overflow-auto p-4 sm:p-6 bg-bgPrimary">
+    <div className="flex-1 overflow-auto bg-bgPrimary p-3 sm:p-5 md:p-6">
       <div className="mx-auto max-w-[1920px]">
       <DashboardFilter
         activeTab={activeTab}
@@ -397,25 +491,34 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
 
       {activeTab === "wig" && (
         <>
-          <div className="space-y-8">
-            {displayKpis
-              .filter(
-                (kpi) =>
-                  filterDepartment === "all" ||
-                  kpi.departmentId === filterDepartment,
-              )
-              .filter((kpi) => {
-                if (!searchKpi.trim()) return true;
-                const q = searchKpi.toLowerCase();
-                if (kpi.title.toLowerCase().includes(q)) return true;
-                if (kpi.description?.toLowerCase().includes(q)) return true;
-                if (kpi.department?.name?.toLowerCase().includes(q))
-                  return true;
-                if (kpi.boards?.some((b) => b.title.toLowerCase().includes(q)))
-                  return true;
-                return false;
-              })
-              .map((kpi) => {
+          {displayKpis.length > 0 && filteredKpis.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-300 bg-bgSecondary/60 px-4 py-12 text-center dark:border-borderBase sm:px-6 sm:py-16">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-500">
+                <SearchX size={26} />
+              </div>
+              <h3 className="text-base font-bold text-textPrimary sm:text-lg">
+                Tidak ada WIG yang sesuai
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-textSecondary sm:text-sm">
+                {searchKpi.trim()
+                  ? `Tidak ditemukan project atau board untuk kata kunci "${searchKpi.trim()}".`
+                  : "Belum ada WIG pada departemen yang dipilih."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDepartmentChange("all");
+                  setSearchKpi("");
+                }}
+                className="mt-5 inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20 sm:text-sm"
+              >
+                <RotateCcw size={15} />
+                Reset Filter &amp; Pencarian
+              </button>
+            </div>
+          ) : (
+          <div className="space-y-6 sm:space-y-8">
+            {filteredKpis.map((kpi) => {
                 const wigBoards = (kpi.boards || []).filter((board) => {
                   const boardDepartmentId = board.departmentId || board.department?.id;
                   if (!kpi.departmentId || boardDepartmentId === kpi.departmentId) return true;
@@ -473,68 +576,119 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                 const actualWigValue = hasWigMeasure
                   ? baselineValue + ((targetValue - baselineValue) * wigProgress)
                   : null;
-                const isKpiExpanded = collapsedKpis.has(kpi.id);
+                const isKpiExpanded = collapsedKpis.has(String(kpi.id));
 
                 return (
                   <div
                     key={kpi.id}
-                    className="relative mb-6 sm:mb-10 bg-bgPrimary rounded-2xl p-4 sm:p-6 shadow-sm border border-black/[0.03] dark:border-white/[0.03] hover:shadow-md transition-shadow"
+                    onClick={() => toggleKpiExpand(kpi.id)}
+                    className="group/wig relative mb-4 cursor-pointer rounded-xl border border-black/[0.06] bg-bgPrimary p-4 shadow-sm hover:border-gray-800 hover:shadow-xl hover:shadow-black/10 dark:border-white/[0.08] dark:hover:border-gray-400 dark:hover:shadow-black/50 sm:mb-6 sm:p-6"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div className="mb-5 flex flex-col gap-3">
                       <div className="flex w-full flex-col gap-1">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
-                            <Target size={20} />
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/20 sm:h-10 sm:w-10">
+                              <Target size={18} />
+                            </div>
+                            <h3 className="min-w-0 flex-1 text-left text-base font-bold leading-snug text-textPrimary group-hover/wig:text-indigo-600 dark:group-hover/wig:text-indigo-400 sm:text-lg md:text-xl">
+                              WIG (Main Project) - {kpi.title}
+                            </h3>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setCollapsedKpis((current) => {
-                              const next = new Set(current);
-                              if (next.has(kpi.id)) next.delete(kpi.id);
-                              else next.add(kpi.id);
-                              return next;
-                            })}
-                            className="flex items-center gap-2 pr-24 text-left text-lg sm:text-xl md:text-xl font-bold text-textPrimary"
-                            aria-expanded={isKpiExpanded}
-                          >
-                            WIG (Main Project) - {kpi.title}
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-4 mt-2 text-sm text-textSecondary pl-12">
-                          <span className="flex items-center gap-1.5">
-                            <Briefcase size={14} className="text-indigo-400" />{" "}
-                            {kpi.department?.name || "Semua Departemen"}
-                          </span>
 
-                          {/* Info Description Tooltip moved here */}
-                          {kpi.description && (
-                            <div className="relative group flex items-center">
-                              <button className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900 hover:bg-black text-white dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 transition-colors cursor-help">
-                                <Info size={14} />
-                                <span className="text-[11px] font-semibold tracking-wide">
-                                  Target WIG
-                                </span>
+                          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                            {canViewDetails && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenModal(kpi);
+                                  }}
+                                  className="cursor-pointer rounded-lg p-1.5 text-textSecondary group-hover/wig:bg-indigo-500/10 group-hover/wig:text-indigo-600 hover:bg-indigo-500/20 hover:text-indigo-700 dark:group-hover/wig:text-indigo-400 sm:p-2"
+                                  title="Edit KPI"
+                                  aria-label="Edit KPI"
+                                >
+                                  <Edit size={16} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRequestDeleteKpi(kpi);
+                                  }}
+                                  disabled={isDeletingKpiId === kpi.id}
+                                  className="cursor-pointer rounded-lg p-1.5 text-textSecondary group-hover/wig:bg-red-500/10 group-hover/wig:text-red-600 hover:bg-red-500/20 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:group-hover/wig:text-red-400 sm:p-2"
+                                  title="Hapus KPI"
+                                  aria-label="Hapus KPI"
+                                >
+                                  {isDeletingKpiId === kpi.id ? (
+                                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-red-500/30 border-t-red-500" />
+                                  ) : (
+                                    <Trash2 size={16} />
+                                  )}
+                                </button>
+                              </>
+                            )}
+
+                            <div className="relative">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleKpiExpand(kpi.id);
+                                }}
+                                className="cursor-pointer rounded-lg p-1.5 text-textSecondary group-hover/wig:bg-indigo-500/10 group-hover/wig:text-indigo-600 hover:bg-indigo-500/20 dark:group-hover/wig:text-indigo-400 sm:p-2"
+                                title={
+                                  isKpiExpanded
+                                    ? "Klik untuk menutup tampilan"
+                                    : "Klik untuk memperlebar/memperluas tampilan"
+                                }
+                                aria-label={
+                                  isKpiExpanded
+                                    ? "Klik untuk menutup tampilan"
+                                    : "Klik untuk memperlebar/memperluas tampilan"
+                                }
+                                aria-expanded={isKpiExpanded}
+                              >
+                                <ChevronDown
+                                  size={18}
+                                  className={isKpiExpanded ? "rotate-180" : ""}
+                                />
                               </button>
-
-                              <div className="absolute left-0 sm:left-4 top-full mt-2 w-72 sm:w-80 p-3 bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 text-sm rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none">
-                                {kpi.description}
-                                <div className="absolute -top-1.5 left-6 w-3 h-3 bg-gray-900 dark:bg-gray-100 rotate-45"></div>
+                              <div className="pointer-events-none invisible absolute bottom-full right-0 z-50 mb-2 hidden whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1.5 text-[11px] font-medium text-white opacity-0 shadow-lg group-hover/wig:visible group-hover/wig:opacity-100 dark:bg-gray-100 dark:text-gray-900 sm:block">
+                                {isKpiExpanded
+                                  ? "Klik untuk menutup tampilan"
+                                  : "Klik untuk memperlebar/memperluas tampilan"}
                               </div>
                             </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 pl-0 text-xs text-textSecondary sm:pl-[52px] sm:text-sm">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Briefcase size={14} className="shrink-0 text-indigo-400" />
+                            <span>{kpi.department?.name || "Semua Departemen"}</span>
+                          </span>
+
+                          {kpi.description && (
+                            <InfoPopover triggerLabel="Deskripsi WIG">
+                              {kpi.description}
+                            </InfoPopover>
                           )}
 
-                          <span className="flex items-center gap-1.5 flex-wrap">
-                            <Calendar size={14} className="text-indigo-400" />{" "}
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Calendar size={14} className="shrink-0 text-indigo-400" />
                             {kpi.targetDate ? (
                               <>
-                                {new Date(kpi.targetDate).toLocaleDateString(
-                                  "id-ID",
-                                )}
+                                <span>
+                                  {new Date(kpi.targetDate).toLocaleDateString("id-ID")}
+                                </span>
                                 {(() => {
                                   const r = getDaysRemaining(kpi.targetDate);
                                   return (
                                     <span
-                                      className={`font-semibold text-[11px] px-1.5 py-0.5 rounded-md ${r.isOverdue ? "text-red-600 dark:text-red-400 bg-red-500/10" : "text-amber-600 dark:text-amber-500 bg-amber-500/10"}`}
+                                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${r.isOverdue ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-500"}`}
                                     >
                                       ({r.text})
                                     </span>
@@ -544,26 +698,28 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                             ) : (
                               "-"
                             )}
-                            <span className="flex items-center gap-1.5 ml-2">
-                              <div className="flex items-center bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-md text-xs font-semibold border border-indigo-200 dark:border-indigo-800">
-                                Bobot WIG: {formatWeight(bobotWig)} poin
-                              </div>
-                              <div
-                                className={`flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border ${
-                                  sisaBobot < 0
-                                    ? "bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800"
-                                    : "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
-                                }`}
-                              >
-                                Sisa Bobot: {formatWeight(sisaBobot)} poin
-                              </div>
-                              <div className="flex items-center bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-md text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
-                                Bobot Tercapai: {formatWeight(achievedWigBobot)} poin
-                              </div>
-                            </span>
                           </span>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300 sm:px-2.5 sm:py-1 sm:text-xs">
+                              Bobot WIG: {formatWeight(bobotWig)} poin
+                            </div>
+                            <div
+                              className={`flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold sm:px-2.5 sm:py-1 sm:text-xs ${
+                                sisaBobot < 0
+                                  ? "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300"
+                                  : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                              }`}
+                            >
+                              Sisa Bobot: {formatWeight(sisaBobot)} poin
+                            </div>
+                            <div className="flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 sm:px-2.5 sm:py-1 sm:text-xs">
+                              Bobot Tercapai: {formatWeight(achievedWigBobot)} poin
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-0 sm:pl-[52px]">
                           <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300">
                             Nilai Awal WIG: {kpi.baselineValue == null ? "-" : formatWeight(kpi.baselineValue)} → Target WIG: {kpi.targetValue == null ? "-" : formatWeight(kpi.targetValue)}{kpi.measurementUnit || ""}
                           </span>
@@ -613,44 +769,6 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                           </div>
                         )}
                       </div>
-                      {canViewDetails && (
-                        <div className="absolute right-4 top-4 flex gap-2 sm:right-6 sm:top-6">
-                          <button
-                            onClick={() => handleOpenModal(kpi)}
-                            className="p-2 text-textSecondary hover:text-indigo-500 hover:bg-indigo-500/10 rounded-xl transition-all"
-                            title="Edit KPI"
-                          >
-                            <Edit size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(kpi.id)}
-                            disabled={isDeletingKpiId === kpi.id}
-                            className="p-2 text-textSecondary hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Hapus KPI"
-                          >
-                            {isDeletingKpiId === kpi.id ? (
-                              <div className="w-4 h-4 border-2 border-red-500/30 border-t-red-500 rounded-full animate-spin" />
-                            ) : (
-                              <Trash2 size={16} />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCollapsedKpis((current) => {
-                              const next = new Set(current);
-                              if (next.has(kpi.id)) next.delete(kpi.id);
-                              else next.add(kpi.id);
-                              return next;
-                            })}
-                            className="rounded-xl p-2 text-textSecondary transition-all hover:bg-indigo-500/10 hover:text-indigo-500"
-                            title={isKpiExpanded ? "Tutup WIG" : "Buka WIG"}
-                            aria-label={isKpiExpanded ? "Tutup WIG" : "Buka WIG"}
-                            aria-expanded={isKpiExpanded}
-                          >
-                            <ChevronDown size={18} className={`transition-transform ${isKpiExpanded ? "rotate-180" : ""}`} />
-                          </button>
-                        </div>
-                      )}
                     </div>
 
                     {isKpiExpanded && (
@@ -714,7 +832,8 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-6">
                         {/* Create Board Card */}
                         <div
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setTargetKpiIdForBoard(kpi.id);
                             setBoardType("kpi");
                             setEditingBoardId(null);
@@ -754,7 +873,10 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                                 user={user}
                                 isAdmin={isAdmin}
                                 kpiUserId={kpi.userId}
-                                navigate={navigate}
+                                navigate={(path) => {
+                                  ensureKpiExpanded(kpi.id);
+                                  navigate(path);
+                                }}
                                 onEdit={(board, e) => {
                                   e.stopPropagation();
                                   setEditingBoardId(board.id);
@@ -794,8 +916,8 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                                   setBoardType("kpi");
                                   setIsBoardModalOpen(true);
                                 }}
-                                onDelete={(boardId, e) =>
-                                  handleDeleteBoard(e, boardId)
+                                onDelete={(_, e) =>
+                                  handleRequestDeleteBoard(e, board)
                                 }
                                 isDeleting={isDeletingBoardId === board.id}
                               />
@@ -809,6 +931,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                 );
               })}
           </div>
+          )}
         </>
       )}
 
@@ -849,7 +972,10 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
             setBoardType("non-kpi");
             setIsBoardModalOpen(true);
           }}
-          onDeleteBoard={(e: any, id: any) => handleDeleteBoard(e, id)}
+          onDeleteBoard={(e: any, id: any) => {
+            const targetBoard = independentBoards.find((b) => String(b.id) === String(id));
+            handleRequestDeleteBoard(e, targetBoard ?? { id, title: "Program Kerja", tasks: [] });
+          }}
           onCreateBoard={() => {
             setTargetKpiIdForBoard("");
             setBoardType("non-kpi");
@@ -946,6 +1072,26 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
         setBoardBobot={setBoardBobot}
         onSubmit={handleCreateBoardSubmit}
         isSubmitting={isSubmittingBoard}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmTarget)}
+        title={confirmTarget?.type === "kpi" ? "Hapus WIG / KPI?" : "Hapus Board Project?"}
+        description={
+          confirmTarget
+            ? `Anda yakin ingin menghapus "${confirmTarget.title}"?`
+            : ""
+        }
+        impactNote={confirmTarget?.impactNote}
+        confirmLabel={confirmTarget?.type === "kpi" ? "Ya, Hapus WIG" : "Ya, Hapus Board"}
+        isLoading={
+          Boolean(confirmTarget) &&
+          (confirmTarget?.type === "kpi"
+            ? isDeletingKpiId === confirmTarget.id
+            : isDeletingBoardId === confirmTarget?.id)
+        }
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmTarget(null)}
       />
       </div>
     </div>

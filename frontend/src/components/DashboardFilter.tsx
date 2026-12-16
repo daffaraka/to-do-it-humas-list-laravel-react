@@ -33,135 +33,150 @@ export function DashboardFilter({
 }: DashboardFilterProps) {
   return (
     <>
-      <div className="flex p-1.5 bg-gray-100 dark:bg-bgSecondary/60 border border-gray-200 dark:border-white/10 rounded-xl mb-8 w-fit shadow-inner mx-auto sm:mx-0">
+      <div className="mb-5 grid w-full grid-cols-2 rounded-xl border border-gray-200 bg-gray-100 p-1.5 shadow-inner dark:border-white/10 dark:bg-bgSecondary/60 sm:mb-7 sm:inline-flex sm:w-fit">
         <button
-          className={`py-2.5 px-6 sm:px-10 text-sm sm:text-base font-bold transition-all duration-300 rounded-lg flex items-center gap-2 ${
+          type="button"
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-center text-xs font-bold transition-all duration-200 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm md:px-8 md:text-base ${
             activeTab === "wig"
-              ? "bg-white dark:bg-bgPrimary text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-black/5 dark:ring-white/10 scale-100"
-              : "text-textSecondary hover:text-textPrimary hover:bg-gray-200/60 dark:hover:bg-white/5 scale-95 opacity-80 hover:opacity-100"
+              ? "bg-white text-indigo-600 shadow-sm ring-1 ring-black/5 dark:bg-bgPrimary dark:text-indigo-400 dark:ring-white/10"
+              : "text-textSecondary opacity-85 hover:bg-gray-200/60 hover:text-textPrimary hover:opacity-100 dark:hover:bg-white/5"
           }`}
           onClick={() => setActiveTab("wig")}
         >
           <Target
-            size={18}
-            className={activeTab === "wig" ? "text-indigo-500" : "opacity-70"}
+            size={16}
+            className={`shrink-0 ${activeTab === "wig" ? "text-indigo-500" : "opacity-70"}`}
           />
-          WIG (Main Project)
+          <span className="truncate">WIG (Main Project)</span>
         </button>
         <button
-          className={`py-2.5 px-6 sm:px-10 text-sm sm:text-base font-bold transition-all duration-300 rounded-lg flex items-center gap-2 ${
+          type="button"
+          className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-center text-xs font-bold transition-all duration-200 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-sm md:px-8 md:text-base ${
             activeTab === "program_kerja"
-              ? "bg-white dark:bg-bgPrimary text-indigo-600 dark:text-indigo-400 shadow-sm ring-1 ring-black/5 dark:ring-white/10 scale-100"
-              : "text-textSecondary hover:text-textPrimary hover:bg-gray-200/60 dark:hover:bg-white/5 scale-95 opacity-80 hover:opacity-100"
+              ? "bg-white text-indigo-600 shadow-sm ring-1 ring-black/5 dark:bg-bgPrimary dark:text-indigo-400 dark:ring-white/10"
+              : "text-textSecondary opacity-85 hover:bg-gray-200/60 hover:text-textPrimary hover:opacity-100 dark:hover:bg-white/5"
           }`}
           onClick={() => setActiveTab("program_kerja")}
         >
           <Briefcase
-            size={18}
-            className={
+            size={16}
+            className={`shrink-0 ${
               activeTab === "program_kerja" ? "text-indigo-500" : "opacity-70"
-            }
+            }`}
           />
-          Non WIG (Program Kerja)
+          <span className="truncate">Non WIG (Program Kerja)</span>
         </button>
       </div>
 
-      <div className="flex items-center gap-3 mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {activeTab === "wig" && (
-          <>
-          <div className="relative">
-            <button
-              onClick={() => setIsDeptDropdownOpen(!isDeptDropdownOpen)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-all shadow-sm ${
-                filterDepartment !== "all"
-                  ? "bg-indigo-50 dark:bg-indigo-500/10 border-indigo-300 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
-                  : "bg-white dark:bg-bgSecondary border-gray-200 dark:border-borderBase text-textSecondary hover:text-textPrimary hover:bg-gray-50 dark:hover:bg-bgGlassHover"
-              }`}
-            >
-              <Filter size={16} />
-              <span>
-                {filterDepartment === "all"
-                  ? "Semua Departemen"
-                  : departments.find((d) => d.id === filterDepartment)?.name ||
-                    "Departemen"}
-              </span>
-              <ChevronDown
-                size={14}
-                className={`transition-transform ${isDeptDropdownOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-
-            {isDeptDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsDeptDropdownOpen(false)}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setIsDeptDropdownOpen(!isDeptDropdownOpen)}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium shadow-sm transition-all sm:w-auto sm:justify-start ${
+                  filterDepartment !== "all"
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-600 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-400"
+                    : "border-gray-200 bg-white text-textSecondary hover:bg-gray-50 hover:text-textPrimary dark:border-borderBase dark:bg-bgSecondary dark:hover:bg-bgGlassHover"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Filter size={16} className="shrink-0" />
+                  <span className="truncate">
+                    {filterDepartment === "all"
+                      ? "Semua Departemen"
+                      : departments.find((d) => d.id === filterDepartment)?.name ||
+                        "Departemen"}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={`shrink-0 transition-transform ${isDeptDropdownOpen ? "rotate-180" : ""}`}
                 />
-                <div className="absolute left-0 mt-2 w-64 bg-white dark:bg-bgSecondary border border-gray-200 dark:border-borderBase rounded-xl shadow-xl z-50 py-1 max-h-72 overflow-y-auto custom-scrollbar">
-                  <button
-                    onClick={() => {
-                      setFilterDepartment("all");
-                      setIsDeptDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                      filterDepartment === "all"
-                        ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
-                        : "text-textPrimary hover:bg-gray-50 dark:hover:bg-bgGlass"
-                    }`}
-                  >
-                    Semua Departemen
-                  </button>
-                  {departments.map((dept) => (
+              </button>
+
+              {isDeptDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsDeptDropdownOpen(false)}
+                  />
+                  <div className="custom-scrollbar absolute left-0 z-50 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-borderBase dark:bg-bgSecondary sm:w-64">
                     <button
-                      key={dept.id}
+                      type="button"
                       onClick={() => {
-                        setFilterDepartment(dept.id);
+                        setFilterDepartment("all");
                         setIsDeptDropdownOpen(false);
                       }}
-                      className={`w-full text-left px-4 py-2.5 text-sm transition-colors border-t border-gray-100 dark:border-white/[0.05] ${
-                        filterDepartment === dept.id
-                          ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
+                      className={`w-full px-4 py-2.5 text-left text-sm transition-colors ${
+                        filterDepartment === "all"
+                          ? "bg-indigo-50 font-medium text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
                           : "text-textPrimary hover:bg-gray-50 dark:hover:bg-bgGlass"
                       }`}
                     >
-                      {dept.name}
+                      Semua Departemen
                     </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-          {filterDepartment !== "all" && (
-            <button
-              onClick={() => setFilterDepartment("all")}
-              className="text-xs text-textSecondary hover:text-red-500 transition-colors"
-            >
-              ✕ Reset
-            </button>
-          )}
-          </>
-        )}
-
-        <div className="relative flex-1 max-w-sm ml-auto">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
-              size={16}
-            />
-            <input
-              type="text"
-              placeholder={activeTab === "program_kerja" ? "Cari Non WIG (Program Kerja), board..." : "Cari project, board..."}
-              value={searchKpi}
-              onChange={(e) => setSearchKpi(e.target.value)}
-              className="w-full bg-white dark:bg-bgSecondary border border-gray-200 dark:border-borderBase rounded-xl py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder-textSecondary/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-400 transition-all shadow-sm"
-            />
-            {searchKpi && (
+                    {departments.map((dept) => (
+                      <button
+                        type="button"
+                        key={dept.id}
+                        onClick={() => {
+                          setFilterDepartment(dept.id);
+                          setIsDeptDropdownOpen(false);
+                        }}
+                        className={`w-full border-t border-gray-100 px-4 py-2.5 text-left text-sm transition-colors dark:border-white/[0.05] ${
+                          filterDepartment === dept.id
+                            ? "bg-indigo-50 font-medium text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
+                            : "text-textPrimary hover:bg-gray-50 dark:hover:bg-bgGlass"
+                        }`}
+                      >
+                        {dept.name}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+            {filterDepartment !== "all" && (
               <button
-                onClick={() => setSearchKpi("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-textSecondary hover:text-textPrimary transition-colors"
+                type="button"
+                onClick={() => setFilterDepartment("all")}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-red-500/10 hover:text-red-500"
               >
-                <X size={14} />
+                <X size={13} />
+                Reset Departemen
               </button>
             )}
+          </div>
+        )}
+
+        <div className="relative w-full sm:ml-auto sm:max-w-xs md:max-w-sm">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary"
+            size={16}
+          />
+          <input
+            type="text"
+            placeholder={
+              activeTab === "program_kerja"
+                ? "Cari Non WIG (Program Kerja), board..."
+                : "Cari project, board..."
+            }
+            value={searchKpi}
+            onChange={(e) => setSearchKpi(e.target.value)}
+            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-9 text-sm text-textPrimary placeholder-textSecondary/60 shadow-sm transition-all focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-borderBase dark:bg-bgSecondary"
+          />
+          {searchKpi && (
+            <button
+              type="button"
+              onClick={() => setSearchKpi("")}
+              aria-label="Hapus pencarian"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-textSecondary transition-colors hover:text-textPrimary"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
     </>

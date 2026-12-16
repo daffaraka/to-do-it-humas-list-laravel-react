@@ -1,24 +1,39 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import DatePicker from "react-datepicker";
 import { format } from "date-fns";
 import { id as dateFnsIdLocale } from "date-fns/locale";
+
+interface KpiFormData {
+  title: string;
+  description: string;
+  targetDate: string;
+  baselineValue?: number | string | null;
+  targetValue?: number | string | null;
+  measurementUnit?: string | null;
+  bobot_kpi?: number | string;
+}
+
 interface KpiModalProps {
   isOpen: boolean;
   onClose: () => void;
-  editingKpi: any;
-  formData: {
-    title: string;
-    description: string;
-    targetDate: string;
-    baselineValue?: number | string | null;
-    targetValue?: number | string | null;
-    measurementUnit?: string | null;
-    bobot_kpi?: number | string | null;
-  };
-  setFormData: (data: any) => void;
+  editingKpi: unknown;
+  formData: KpiFormData;
+  setFormData: (data: KpiFormData) => void;
   onSubmit: (e: React.FormEvent) => void;
   isSubmitting?: boolean;
+}
+
+const INPUT_CLASS =
+  "w-full rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-textPrimary placeholder-textSecondary/50 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-borderBase dark:bg-bgSecondary sm:px-4 sm:py-3";
+
+const LABEL_CLASS = "mb-1.5 block text-xs font-semibold text-textSecondary sm:mb-2 sm:text-sm";
+
+function parseTargetDate(value?: string): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 export function KpiModal({
@@ -30,162 +45,166 @@ export function KpiModal({
   onSubmit,
   isSubmitting = false,
 }: KpiModalProps) {
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-bgPrimary rounded-3xl w-full max-w-lg shadow-2xl border border-black/[0.05] dark:border-white/[0.05] animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
-        <div className="flex justify-between items-center p-6 bg-black/[0.02] dark:bg-white/[0.02]">
-          <h2 className="text-xl font-bold text-textPrimary">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-4 md:p-6">
+      <div className="flex max-h-[92vh] w-full max-w-full flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-bgPrimary shadow-2xl animate-in fade-in zoom-in-95 duration-200 dark:border-white/[0.08] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] bg-black/[0.02] px-4 py-3.5 dark:border-white/[0.08] dark:bg-white/[0.02] sm:px-6 sm:py-4">
+          <h2 className="text-base font-bold text-textPrimary sm:text-lg xl:text-xl">
             {editingKpi ? "Edit KPI" : "Buat KPI Baru"}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 bg-black/[0.05] dark:bg-white/[0.05] rounded-full text-textSecondary hover:text-textPrimary hover:bg-black/[0.1] dark:hover:bg-white/[0.1] transition-all"
+            aria-label="Tutup modal"
+            className="rounded-md bg-black/[0.05] p-2 text-textSecondary transition-all hover:bg-black/[0.1] hover:text-textPrimary dark:bg-white/[0.05] dark:hover:bg-white/[0.1]"
           >
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="p-7 space-y-5">
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Nilai Awal WIG
-            </label>
-            <input
-              type="number"
-              step="any"
-              value={formData.baselineValue ?? ""}
-              onChange={(e) => setFormData({ ...formData, baselineValue: e.target.value })}
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
-              placeholder="Contoh: 75"
-            />
+        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:p-6 xl:p-7">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 xl:gap-6">
+              {/* Form 1: Informasi Utama KPI */}
+              <div className="flex flex-col space-y-4">
+                <div>
+                  <label className={LABEL_CLASS}>
+                    Judul KPI <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.title}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    className={INPUT_CLASS}
+                    placeholder="Contoh: Implementasi Website E-Commerce"
+                  />
+                </div>
+
+                <div className="flex flex-1 flex-col">
+                  <label className={LABEL_CLASS}>Deskripsi Singkat</label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    className={`${INPUT_CLASS} min-h-[120px] flex-1 resize-none md:min-h-[168px]`}
+                    placeholder="Jelaskan tujuan dan ruang lingkup KPI ini..."
+                  />
+                </div>
+              </div>
+
+              {/* Form 2: Target, Satuan & Jadwal WIG */}
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={LABEL_CLASS}>Nilai Awal WIG</label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={formData.baselineValue ?? ""}
+                      onChange={(e) => setFormData({ ...formData, baselineValue: e.target.value })}
+                      className={INPUT_CLASS}
+                      placeholder="Contoh: 75"
+                    />
+                  </div>
+
+                  <div>
+                    <label className={LABEL_CLASS}>Target Akhir WIG</label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={formData.targetValue ?? ""}
+                      onChange={(e) => setFormData({ ...formData, targetValue: e.target.value })}
+                      className={INPUT_CLASS}
+                      placeholder="Contoh: 90"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={LABEL_CLASS}>Satuan Ukuran</label>
+                    <input
+                      type="text"
+                      value={formData.measurementUnit ?? ""}
+                      onChange={(e) => setFormData({ ...formData, measurementUnit: e.target.value })}
+                      className={INPUT_CLASS}
+                      placeholder="Contoh: % atau peserta"
+                    />
+                  </div>
+
+                  <div>
+                    <label className={LABEL_CLASS}>
+                      Bobot WIG (%) <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      value={formData.bobot_kpi ?? ""}
+                      onChange={(e) => setFormData({ ...formData, bobot_kpi: e.target.value })}
+                      className={INPUT_CLASS}
+                      placeholder="Contoh: 100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={LABEL_CLASS}>
+                    Tanggal Target Pencapaian <span className="text-red-400">*</span>
+                  </label>
+                  <DatePicker
+                    selected={parseTargetDate(formData.targetDate)}
+                    onChange={(date: Date | null) =>
+                      setFormData({
+                        ...formData,
+                        targetDate: date ? format(date, "yyyy-MM-dd") : "",
+                      })
+                    }
+                    dateFormat="dd/MM/yyyy"
+                    locale={dateFnsIdLocale}
+                    placeholderText="dd/mm/yyyy"
+                    showMonthDropdown
+                    showYearDropdown
+                    dropdownMode="select"
+                    wrapperClassName="w-full"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Target Akhir WIG
-            </label>
-            <input
-              type="number"
-              step="any"
-              value={formData.targetValue ?? ""}
-              onChange={(e) => setFormData({ ...formData, targetValue: e.target.value })}
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
-              placeholder="Contoh: 90"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Satuan Ukuran
-            </label>
-            <input
-              type="text"
-              value={formData.measurementUnit ?? ""}
-              onChange={(e) => setFormData({ ...formData, measurementUnit: e.target.value })}
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
-              placeholder="Contoh: % atau jumlah peserta"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Judul KPI <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.title}
-              onChange={(e) =>
-                setFormData({ ...formData, title: e.target.value })
-              }
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
-              placeholder="Contoh: Implementasi Website E-Commerce"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Deskripsi Singkat
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) =>
-                setFormData({ ...formData, description: e.target.value })
-              }
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all min-h-[120px] placeholder-textSecondary/50 resize-none"
-              placeholder="Jelaskan tujuan dan ruang lingkup KPI ini..."
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Tanggal Target Pencapaian <span className="text-red-400">*</span>
-            </label>
-            <DatePicker
-              selected={
-                formData.targetDate ? new Date(formData.targetDate) : null
-              }
-              onChange={(date: any) =>
-                setFormData({
-                  ...formData,
-                  targetDate: date ? format(date, "yyyy-MM-dd") : "",
-                })
-              }
-              dateFormat="dd/MM/yyyy"
-              locale={dateFnsIdLocale}
-              placeholderText="dd/mm/yyyy"
-              showMonthDropdown
-              showYearDropdown
-              dropdownMode="select"
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 placeholder-textSecondary transition-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-textSecondary mb-2">
-              Bobot WIG (%) <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="number"
-              step="any"
-              min="0"
-              required
-              value={formData.bobot_kpi ?? ""}
-              onChange={(e) =>
-                setFormData({ ...formData, bobot_kpi: e.target.value })
-              }
-              className="w-full bg-white border border-gray-200 dark:bg-bgSecondary dark:border-borderBase rounded-xl px-4 py-3 text-sm text-textPrimary focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all placeholder-textSecondary/50"
-              placeholder="Contoh: 100"
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-6 border-t border-black/[0.03] dark:border-white/[0.03]">
+          <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-black/[0.06] bg-black/[0.015] px-4 py-3.5 dark:border-white/[0.08] dark:bg-white/[0.015] sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-6 sm:py-4">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 text-sm font-medium text-textSecondary bg-white border border-gray-200 hover:bg-gray-50 hover:text-textPrimary rounded-xl transition-all"
+              className="w-full rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-textSecondary transition-all hover:bg-gray-50 hover:text-textPrimary dark:border-borderBase dark:bg-bgSecondary dark:hover:bg-white/[0.05] sm:w-auto"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 border border-indigo-700 hover:bg-indigo-700 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-700 bg-indigo-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-all hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
             >
               {isSubmitting ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                   <span>Menyimpan...</span>
                 </>
+              ) : editingKpi ? (
+                "Simpan Perubahan"
               ) : (
-                editingKpi ? "Simpan Perubahan" : "Buat KPI"
+                "Buat KPI"
               )}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

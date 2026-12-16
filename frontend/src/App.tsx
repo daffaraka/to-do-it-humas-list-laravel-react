@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Suspense, lazy } from "react";
+import { Toaster } from "sonner";
 import ClientLayout from "@/layouts/ClientLayout";
 
 const JobsPage = lazy(() => import("@/pages/JobsPage"));
@@ -119,6 +120,7 @@ function App() {
           />
         </Route>
       </Routes>
+      <Toaster richColors position="top-right" closeButton />
     </BrowserRouter>
   );
 }
