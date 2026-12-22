@@ -26,7 +26,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useShallow } from "zustand/react/shallow";
 import { getRecurrenceEnd } from "@/lib/recurrence";
 import { v4 as uuidv4 } from "uuid";
-import api, { cachedGet } from "../../lib/api";
+import api, { cachedGet, getStorageUrl } from "../../lib/api";
 import type { Comment } from "../../types";
 
 interface CardModalProps {
@@ -214,8 +214,21 @@ export function CardModal({ card, onClose }: CardModalProps) {
         )
       : 0;
 
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+    >
       <div
         className="bg-bgSecondary w-full max-w-3xl max-h-[95vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-borderBase animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -368,7 +381,7 @@ export function CardModal({ card, onClose }: CardModalProps) {
                           {card.attachment.split("/").pop()}
                         </p>
                         <a
-                          href={`${import.meta.env.VITE_API_URL?.replace("/api", "") || "http://localhost:8000"}/storage/${card.attachment}`}
+                          href={getStorageUrl(card.attachment)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-xs text-indigo-500 hover:text-indigo-400 hover:underline"

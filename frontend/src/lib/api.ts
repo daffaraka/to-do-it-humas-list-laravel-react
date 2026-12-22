@@ -6,6 +6,19 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
 });
 
+export const getStorageUrl = (filePath: string): string => {
+  if (/^https?:\/\//i.test(filePath)) {
+    return filePath;
+  }
+
+  const rawApiUrl = import.meta.env.VITE_API_URL;
+  const apiUrl = rawApiUrl !== undefined && rawApiUrl !== '' ? rawApiUrl : 'http://localhost:8000/api';
+  const baseUrl = apiUrl.replace(/\/api\/?$/, '');
+  const cleanPath = filePath.replace(/^\/+/, '').replace(/^storage\//, '');
+
+  return `${baseUrl}/files/${cleanPath}`;
+};
+
 const CACHE_PREFIX = 'timepro-api-cache:';
 const DEFAULT_CACHE_TTL = 30_000;
 const FRESH_WINDOW_MS = 5_000;

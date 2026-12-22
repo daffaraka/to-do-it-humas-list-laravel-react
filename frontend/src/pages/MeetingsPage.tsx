@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import api from '@/lib/api';
+import api, { getStorageUrl } from '@/lib/api';
 import { Calendar, FileText, File, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
@@ -87,7 +87,7 @@ export default function MeetingsPage() {
               <div className="pt-4 border-t border-borderBase/50 flex flex-wrap gap-2">
                 {meeting.meeting_document && (
                   <a
-                    href={`${import.meta.env.VITE_API_URL?.replace('/api', '')}/storage/${meeting.meeting_document}`}
+                    href={getStorageUrl(meeting.meeting_document)}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-500 bg-brand-500/10 hover:bg-brand-500/20 rounded-lg transition-colors"
