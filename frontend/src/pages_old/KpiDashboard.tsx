@@ -37,6 +37,7 @@ interface KpiDashboardProps {
 }
 
 import { formatWeight, getDaysRemaining } from "../lib/utils";
+import { computeBoardAchievement } from "../lib/boardAchievement";
 
 const EXPANDED_KPIS_STORAGE_KEY = "kpi_expanded_ids";
 
@@ -151,7 +152,6 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
   const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
   const [searchKpi, setSearchKpi] = useState("");
   const [collapsedKpis, setCollapsedKpis] = useState<Set<string>>(() => loadExpandedKpiIds());
-  const [departmentAssessmentRows, setDepartmentAssessmentRows] = useState<any[]>([]);
 
   const [filterIndepDepartment, setFilterIndepDepartment] =
     useState<string>("all");
@@ -202,9 +202,6 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
     fetchDepartments();
     cachedGet<any[]>("/users")
       .then((res) => setUsers(res.data))
-      .catch(console.error);
-    cachedGet<any>("/assessment/departments")
-      .then((res) => setDepartmentAssessmentRows(res.data?.departments || []))
       .catch(console.error);
     cachedGet<any[]>("/kategori-program-kerja")
       .then((res) => setKategoriPrograms(res.data))
@@ -551,25 +548,24 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                 const wigProgress = totalWigTasks > 0
                   ? Math.min(1, completedWigTasks / totalWigTasks)
                   : 0;
-                const weightedWigProgress = calculateWeightedProgress(wigBoards);
-                const assessmentDepartment = departmentAssessmentRows.find((row) => row.id === kpi.departmentId);
-                const assessmentWig = assessmentDepartment?.wigBreakdown?.find((item: any) => item.id === kpi.id);
-                const canonicalWigProgress = assessmentWig
-                  ? Math.min(1, Math.max(0, Number(assessmentWig.progress || 0) / 100))
-                  : weightedWigProgress;
-                const achievedWigBobot = assessmentWig
-                  ? Number(assessmentWig.achievedPoints || 0)
-                  : wigBoards.reduce(
-                      (total, board) => total + (Number(board.bobotBoard ?? 0) * calculateWeightedProgress([board])),
-                      0,
-                    );
-                const completedLeadMeasures = leadMeasures.filter((board) => {
-                  const assessmentBoard = assessmentWig?.boards?.find((item: any) => item.id === board.id);
-                  const progress = assessmentBoard
-                    ? Number(assessmentBoard.progress || 0)
-                    : calculateWeightedProgress([board]) * 100;
-                  return progress >= 100;
-                }).length;
+                const getBoardAchievementPercent = (board: Board): number => {
+                  const tasks = board.tasks || [];
+                  if (tasks.length > 0) {
+                    return computeBoardAchievement(tasks).achievement;
+                  }
+                  return Math.round(Number((board as any).achievement ?? 0));
+                };
+                const achievedWigBobot = wigBoards.reduce(
+                  (total, board) =>
+                    total + (Number(board.bobotBoard ?? 0) * getBoardAchievementPercent(board)) / 100,
+                  0,
+                );
+                const canonicalWigProgress = usedBobot > 0
+                  ? Math.min(1, Math.max(0, achievedWigBobot / usedBobot))
+                  : calculateWeightedProgress(wigBoards);
+                const completedLeadMeasures = leadMeasures.filter(
+                  (board) => getBoardAchievementPercent(board) >= 100,
+                ).length;
                 const baselineValue = Number(kpi.baselineValue);
                 const targetValue = Number(kpi.targetValue);
                 const hasWigMeasure = Number.isFinite(baselineValue) && Number.isFinite(targetValue);
@@ -787,10 +783,7 @@ export const KpiDashboard: React.FC<KpiDashboardProps> = ({
                             const actual = (board.tasks || []).filter((task: any) => task.columnId === "done").length;
                             const target = (board.tasks || []).length;
                             const taskAchievement = target > 0 ? Math.round((actual / target) * 100) : 0;
-                            const assessmentBoard = assessmentWig?.boards?.find((item: any) => item.id === board.id);
-                            const weightedAchievement = assessmentBoard
-                              ? Math.round(Number(assessmentBoard.progress || 0))
-                              : Math.round(calculateWeightedProgress([board]) * 100);
+                            const weightedAchievement = getBoardAchievementPercent(board);
                             const bobot = Number(board.bobotBoard ?? 0);
                             const progressBobot = (bobot * weightedAchievement) / 100;
                             return (
