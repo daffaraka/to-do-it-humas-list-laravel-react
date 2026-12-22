@@ -1,7 +1,7 @@
 "use client";
 
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Tag,
@@ -78,6 +78,8 @@ export function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCalendarMenuOpen, setIsCalendarMenuOpen] = useState(false);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const notificationRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchNotifications();
@@ -86,7 +88,45 @@ export function Header() {
   useEffect(() => {
     setIsCalendarMenuOpen(false);
     setIsProjectMenuOpen(false);
+    setShowNotifications(false);
+    setIsMobileMenuOpen(false);
   }, [pathname, search]);
+
+  useEffect(() => {
+    if (!showNotifications && !isMobileMenuOpen && !isCalendarMenuOpen && !isProjectMenuOpen) {
+      return;
+    }
+
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (notificationRef.current && !notificationRef.current.contains(target)) {
+        setShowNotifications(false);
+      }
+      if (headerRef.current && !headerRef.current.contains(target)) {
+        setIsCalendarMenuOpen(false);
+        setIsProjectMenuOpen(false);
+        setIsMobileMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowNotifications(false);
+        setIsCalendarMenuOpen(false);
+        setIsProjectMenuOpen(false);
+        setIsMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [showNotifications, isMobileMenuOpen, isCalendarMenuOpen, isProjectMenuOpen]);
 
   const isDevEnvironment =
     import.meta.env.DEV ||
@@ -95,6 +135,7 @@ export function Header() {
 
   return (
     <header
+      ref={headerRef}
       id="main-header"
       className={`sticky top-0 shrink-0 z-40 flex flex-col transition-colors duration-300 [isolation:isolate] ${
         isDevEnvironment
@@ -141,7 +182,11 @@ export function Header() {
           </Link>
           <button
             type="button"
-            onClick={() => setIsProjectMenuOpen((open) => !open)}
+            onClick={() => {
+              setIsProjectMenuOpen((open) => !open);
+              setIsCalendarMenuOpen(false);
+              setShowNotifications(false);
+            }}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${isKpiRoute || pathname === "/avicenna-way" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
             title="Menu Dashboard Project"
           >
@@ -158,7 +203,11 @@ export function Header() {
           <div className="relative">
             <button
               type="button"
-              onClick={() => setIsCalendarMenuOpen((open) => !open)}
+              onClick={() => {
+                setIsCalendarMenuOpen((open) => !open);
+                setIsProjectMenuOpen(false);
+                setShowNotifications(false);
+              }}
               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${pathname === "/calendar" || pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
               title="Menu Kalender"
             >
@@ -181,9 +230,13 @@ export function Header() {
         <div className="flex items-center justify-end gap-2 sm:gap-4 ml-auto">
           <ExportTimelineButton variant="minimal" />
 
-          <div className="relative">
+          <div ref={notificationRef} className="relative">
             <button
-              onClick={() => setShowNotifications(!showNotifications)}
+              onClick={() => {
+                setShowNotifications((open) => !open);
+                setIsProjectMenuOpen(false);
+                setIsCalendarMenuOpen(false);
+              }}
               className="p-2 relative text-textSecondary hover:text-textPrimary hover:bg-bgGlass rounded-lg transition-colors"
               title="Notifikasi"
             >
@@ -340,7 +393,11 @@ export function Header() {
           <div className="rounded-xl border border-borderBase/70 bg-bgGlass/30 p-1">
             <button
               type="button"
-              onClick={() => setIsCalendarMenuOpen((open) => !open)}
+              onClick={() => {
+                setIsCalendarMenuOpen((open) => !open);
+                setIsProjectMenuOpen(false);
+                setShowNotifications(false);
+              }}
               className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold ${pathname === "/calendar" || pathname === "/view-jobs" ? "bg-bgGlass text-textPrimary" : "text-textSecondary hover:text-textPrimary hover:bg-bgGlass/50"}`}
             >
               <span>Kalender</span>

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import DatePicker from "react-datepicker";
@@ -36,6 +36,19 @@ function parseTargetDate(value?: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function useAutoResizeTextarea(value: string, isOpen: boolean) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!isOpen || !element) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  }, [value, isOpen]);
+
+  return ref;
+}
+
 export function KpiModal({
   isOpen,
   onClose,
@@ -45,134 +58,162 @@ export function KpiModal({
   onSubmit,
   isSubmitting = false,
 }: KpiModalProps) {
+  const titleRef = useAutoResizeTextarea(formData.title, isOpen);
+  const descriptionRef = useAutoResizeTextarea(formData.description, isOpen);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-4 md:p-6">
-      <div className="flex max-h-[92vh] w-full max-w-full flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-bgPrimary shadow-2xl animate-in fade-in zoom-in-95 duration-200 dark:border-white/[0.08] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl">
+    <div
+      onClick={() => {
+        if (!isSubmitting) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-4 md:p-6"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="kpi-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-full flex-col overflow-hidden rounded-xl border border-black/[0.06] bg-bgPrimary shadow-2xl animate-in fade-in zoom-in-95 duration-200 dark:border-white/[0.08] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl"
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] bg-black/[0.02] px-4 py-3.5 dark:border-white/[0.08] dark:bg-white/[0.02] sm:px-6 sm:py-4">
-          <h2 className="text-base font-bold text-textPrimary sm:text-lg xl:text-xl">
+          <h2 id="kpi-modal-title" className="text-base font-bold text-textPrimary sm:text-lg xl:text-xl">
             {editingKpi ? "Edit KPI" : "Buat KPI Baru"}
           </h2>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label="Tutup modal"
-            className="rounded-md bg-black/[0.05] p-2 text-textSecondary transition-all hover:bg-black/[0.1] hover:text-textPrimary dark:bg-white/[0.05] dark:hover:bg-white/[0.1]"
+            className="rounded-md bg-black/[0.05] p-2 text-textSecondary transition-all hover:bg-black/[0.1] hover:text-textPrimary disabled:opacity-50 dark:bg-white/[0.05] dark:hover:bg-white/[0.1]"
           >
             <X size={18} />
           </button>
         </div>
 
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:p-6 xl:p-7">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 xl:gap-6">
-              {/* Form 1: Informasi Utama KPI */}
-              <div className="flex flex-col space-y-4">
-                <div>
-                  <label className={LABEL_CLASS}>
-                    Judul KPI <span className="text-red-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    className={INPUT_CLASS}
-                    placeholder="Contoh: Implementasi Website E-Commerce"
-                  />
-                </div>
+          <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-6 xl:p-7">
+            {/* Row 1: Judul KPI */}
+            <div>
+              <label className={LABEL_CLASS}>
+                Judul KPI <span className="text-red-400">*</span>
+              </label>
+              <textarea
+                ref={titleRef}
+                rows={1}
+                required
+                value={formData.title}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.preventDefault();
+                }}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                className={`${INPUT_CLASS} max-h-44 resize-none overflow-y-auto leading-relaxed`}
+                placeholder="Contoh: Implementasi Website E-Commerce"
+              />
+            </div>
 
-                <div className="flex flex-1 flex-col">
-                  <label className={LABEL_CLASS}>Deskripsi Singkat</label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className={`${INPUT_CLASS} min-h-[120px] flex-1 resize-none md:min-h-[168px]`}
-                    placeholder="Jelaskan tujuan dan ruang lingkup KPI ini..."
-                  />
-                </div>
+            {/* Row 2: Deskripsi Singkat */}
+            <div>
+              <label className={LABEL_CLASS}>Deskripsi Singkat</label>
+              <textarea
+                ref={descriptionRef}
+                rows={2}
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                className={`${INPUT_CLASS} min-h-[76px] max-h-64 resize-none overflow-y-auto leading-relaxed`}
+                placeholder="Jelaskan tujuan dan ruang lingkup KPI ini..."
+              />
+            </div>
+
+            {/* Row 3: Nilai Awal & Target Akhir WIG */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS}>Nilai Awal WIG</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={formData.baselineValue ?? ""}
+                  onChange={(e) => setFormData({ ...formData, baselineValue: e.target.value })}
+                  className={INPUT_CLASS}
+                  placeholder="Contoh: 75"
+                />
               </div>
 
-              {/* Form 2: Target, Satuan & Jadwal WIG */}
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={LABEL_CLASS}>Nilai Awal WIG</label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formData.baselineValue ?? ""}
-                      onChange={(e) => setFormData({ ...formData, baselineValue: e.target.value })}
-                      className={INPUT_CLASS}
-                      placeholder="Contoh: 75"
-                    />
-                  </div>
+              <div>
+                <label className={LABEL_CLASS}>Target Akhir WIG</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={formData.targetValue ?? ""}
+                  onChange={(e) => setFormData({ ...formData, targetValue: e.target.value })}
+                  className={INPUT_CLASS}
+                  placeholder="Contoh: 90"
+                />
+              </div>
+            </div>
 
-                  <div>
-                    <label className={LABEL_CLASS}>Target Akhir WIG</label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formData.targetValue ?? ""}
-                      onChange={(e) => setFormData({ ...formData, targetValue: e.target.value })}
-                      className={INPUT_CLASS}
-                      placeholder="Contoh: 90"
-                    />
-                  </div>
-                </div>
+            {/* Row 4: Satuan Ukuran, Bobot WIG, & Tanggal Target */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className={LABEL_CLASS}>Satuan Ukuran</label>
+                <input
+                  type="text"
+                  value={formData.measurementUnit ?? ""}
+                  onChange={(e) => setFormData({ ...formData, measurementUnit: e.target.value })}
+                  className={INPUT_CLASS}
+                  placeholder="Contoh: % atau peserta"
+                />
+              </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className={LABEL_CLASS}>Satuan Ukuran</label>
-                    <input
-                      type="text"
-                      value={formData.measurementUnit ?? ""}
-                      onChange={(e) => setFormData({ ...formData, measurementUnit: e.target.value })}
-                      className={INPUT_CLASS}
-                      placeholder="Contoh: % atau peserta"
-                    />
-                  </div>
+              <div>
+                <label className={LABEL_CLASS}>
+                  Bobot WIG (%) <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  value={formData.bobot_kpi ?? ""}
+                  onChange={(e) => setFormData({ ...formData, bobot_kpi: e.target.value })}
+                  className={INPUT_CLASS}
+                  placeholder="Contoh: 100"
+                />
+              </div>
 
-                  <div>
-                    <label className={LABEL_CLASS}>
-                      Bobot WIG (%) <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      value={formData.bobot_kpi ?? ""}
-                      onChange={(e) => setFormData({ ...formData, bobot_kpi: e.target.value })}
-                      className={INPUT_CLASS}
-                      placeholder="Contoh: 100"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className={LABEL_CLASS}>
-                    Tanggal Target Pencapaian <span className="text-red-400">*</span>
-                  </label>
-                  <DatePicker
-                    selected={parseTargetDate(formData.targetDate)}
-                    onChange={(date: Date | null) =>
-                      setFormData({
-                        ...formData,
-                        targetDate: date ? format(date, "yyyy-MM-dd") : "",
-                      })
-                    }
-                    dateFormat="dd/MM/yyyy"
-                    locale={dateFnsIdLocale}
-                    placeholderText="dd/mm/yyyy"
-                    showMonthDropdown
-                    showYearDropdown
-                    dropdownMode="select"
-                    wrapperClassName="w-full"
-                    className={INPUT_CLASS}
-                  />
-                </div>
+              <div className="sm:col-span-2 lg:col-span-1">
+                <label className={LABEL_CLASS}>
+                  Tanggal Target Pencapaian <span className="text-red-400">*</span>
+                </label>
+                <DatePicker
+                  selected={parseTargetDate(formData.targetDate)}
+                  onChange={(date: Date | null) =>
+                    setFormData({
+                      ...formData,
+                      targetDate: date ? format(date, "yyyy-MM-dd") : "",
+                    })
+                  }
+                  dateFormat="dd/MM/yyyy"
+                  locale={dateFnsIdLocale}
+                  placeholderText="dd/mm/yyyy"
+                  showMonthDropdown
+                  showYearDropdown
+                  dropdownMode="select"
+                  wrapperClassName="w-full"
+                  className={INPUT_CLASS}
+                />
               </div>
             </div>
           </div>

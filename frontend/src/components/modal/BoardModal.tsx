@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import DatePicker from "react-datepicker";
 import { format } from "date-fns";
@@ -75,11 +75,51 @@ export function BoardModal({
   onSubmit,
   isSubmitting = false,
 }: BoardModalProps) {
+  const kpiDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (isKpiDropdownOpen) {
+          setIsKpiDropdownOpen(false);
+        } else if (!isSubmitting) {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isKpiDropdownOpen, isSubmitting, onClose, setIsKpiDropdownOpen]);
+
+  useEffect(() => {
+    if (!isKpiDropdownOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (kpiDropdownRef.current && !kpiDropdownRef.current.contains(event.target as Node)) {
+        setIsKpiDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+    };
+  }, [isKpiDropdownOpen, setIsKpiDropdownOpen]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-bgPrimary rounded-3xl w-full max-w-4xl shadow-2xl border border-black/[0.05] dark:border-white/[0.05] animate-in fade-in zoom-in-95 duration-200 overflow-hidden m-4 max-h-[90vh] flex flex-col">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      }}
+      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-bgPrimary rounded-3xl w-full max-w-4xl shadow-2xl border border-black/[0.05] dark:border-white/[0.05] animate-in fade-in zoom-in-95 duration-200 overflow-hidden m-4 max-h-[90vh] flex flex-col"
+      >
         <div className="flex justify-between items-center p-6 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <h2 className="text-xl font-bold text-textPrimary">
             {editingBoardId ? "Edit Non WIG (Program Kerja)" : "Buat Non WIG (Program Kerja) Baru"}
@@ -133,7 +173,7 @@ export function BoardModal({
               <label className="block text-sm font-semibold text-textSecondary mb-2">
                 Pilih Main Project <span className="text-red-400">*</span>
               </label>
-              <div className="relative">
+              <div ref={kpiDropdownRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setIsKpiDropdownOpen(!isKpiDropdownOpen)}

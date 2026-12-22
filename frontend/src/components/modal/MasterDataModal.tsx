@@ -287,8 +287,21 @@ export function MasterDataModal({ type, initialData, onClose, onSuccess }: Maste
     }
   };
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !loading) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [loading, onClose]);
+
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) onClose();
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+    >
       <div
         className="flex max-h-[95vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-borderBase bg-bgPrimary shadow-2xl"
         onClick={(e) => e.stopPropagation()}
